@@ -1,18 +1,17 @@
 name: drops
 # Reads the replays of recent tournaments and loads landing spots into the Dropspots tab.
 on:
-  # schedule paused while the free database is over its monthly read quota (re-enable: uncomment)
-  # schedule:
-  #   - cron: "17 */4 * * *"
+  schedule:
+    - cron: "17 */6 * * *"
   workflow_dispatch:
     inputs:
       window:
         description: "Window id (empty = pick recent windows automatically)"
         required: false
       limit:
-        description: "Matches to process per window"
+        description: "Matches to process per window in this run"
         required: false
-        default: "1000000"
+        default: "600"
       tracks:
         description: "Full replays to read per window for the Rotations tab"
         required: false
@@ -47,16 +46,18 @@ jobs:
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
           LANDINGS_DLL: ${{ github.workspace }}/worker/landings/out/LandingsReplayReader.dll
         run: |
-          limit="${{ github.event.inputs.limit || '1000000' }}"
+          limit="${{ github.event.inputs.limit || '600' }}"
+          # scheduled runs stop after 90 minutes (the paid database bills for the time it is awake); manual runs may take 290
+          budget=${{ github.event_name == 'schedule' && '5400' || '17400' }}
           if [ -n "${{ github.event.inputs.window }}" ]; then wins="${{ github.event.inputs.window }}"; else wins="$(node worker/windows.mjs 400)"; fi
-          # EU and NAC windows first, then the rest (fewest landings first); every match of a window is read (in chunks of 150). The repo is public (unlimited minutes); a run stops starting work after 290 min and the next run carries on (already finished matches are skipped).
+          # EU and NAC windows, fewest landings first; each run reads up to "limit" matches per window and later runs carry on until every match is read (already finished matches are skipped). The repo is public (unlimited minutes).
           # windows whose leaderboard Epic no longer serves fail fast and do not count.
           ok=0; good=""; tried=0; SECONDS=0
           for w in $wins; do
-            [ "$SECONDS" -ge 17400 ] && break
+            [ "$SECONDS" -ge "$budget" ] && break
             tried=$((tried+1))
             rc=0
-            STOP_AFTER_SECONDS=$((17400 - SECONDS)) node worker/run.mjs "$w" --limit "$limit" ${{ github.event.inputs.reset == 'true' && '--reset' || '' }} ${{ github.event.inputs.purge_from && format('--purge-from {0}', github.event.inputs.purge_from) || '' }} || rc=$?
+            STOP_AFTER_SECONDS=$((budget - SECONDS)) node worker/run.mjs "$w" --limit "$limit" ${{ github.event.inputs.reset == 'true' && '--reset' || '' }} ${{ github.event.inputs.purge_from && format('--purge-from {0}', github.event.inputs.purge_from) || '' }} || rc=$?
             if [ "$rc" -eq 3 ]; then echo "database read budget for this month reached: stopping"; ok=$((ok+1)); break; fi   # exit 3 = budget, not a failure
             if [ "$rc" -eq 0 ]; then ok=$((ok+1)); good="$good $w"; else echo "window $w failed"; fi
           done

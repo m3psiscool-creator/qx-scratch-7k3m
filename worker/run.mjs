@@ -36,8 +36,8 @@ const WIDE = [-0.7, 1.7];   // the islands are bigger than the 0-1 square: keep 
 const in01 = ([u, v]) => u >= 0 && u <= 1 && v >= 0 && v <= 1;
 const inside = ([u, v]) => u >= WIDE[0] && u <= WIDE[1] && v >= WIDE[0] && v <= WIDE[1];
 
-// the free database allows 5,000 MB of reads a month and the site itself needs part of it: stop (exit code 3) well before
-const EGRESS_LIMIT = Number(process.env.EGRESS_LIMIT_MB || 3600);
+// the paid database plan includes far more than this each month: a safety stop (exit code 3) against a runaway job
+const EGRESS_LIMIT = Number(process.env.EGRESS_LIMIT_MB || 100000);
 async function overBudget() {
   try { const b = await api('/api/admin/budget'); if (b.egress_mb_month >= EGRESS_LIMIT) { console.log(`database reads this month: ${b.egress_mb_month} MB (limit ${EGRESS_LIMIT}): stopping`); return true; } } catch (e) { /* unknown: carry on */ }
   return false;

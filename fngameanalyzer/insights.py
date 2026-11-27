@@ -2,7 +2,7 @@
 import statistics
 import time
 
-from . import auth, classify, config, service, storage
+from . import auth, classify, config, rules, service, storage
 from .epic_api import Epic
 
 STD_RANKS = [1, 10, 35, 50, 100, 250, 500, 1000, 2000, 5000, 10000]
@@ -23,7 +23,7 @@ def cutoffs(w, ranks=STD_RANKS):
 def _name_map(ids):
     ids = list({i for i in ids if i})
     names = storage.names_get(ids) if ids else {}
-    missing = [i for i in ids if i not in names][:100]
+    missing = [i for i in ids if i not in names][:200]   # a page of 50 trios is 150 accounts
     if missing:
         try:
             got = Epic(auth.Session()).display_names(missing)
@@ -65,32 +65,56 @@ def home(region=""):
 
 # ---------------------------------------------------------------- tournament board
 def board(window_id, page=0, q="", size=50):
+    """One page of a tournament's leaderboard with each team's eliminations and wins, plus the best of the whole board."""
     w = storage.get_window(window_id)
     if not w:
         raise ValueError("Unknown window")
+    elims = wins = None
     if w["final"]:
         pts, games, players = w["points"], w["games"], w["players"]
+        entrants = w.get("entrants")
+        if len(w.get("sessions") or []) == len(pts):
+            elims, wins = rules.tally(w["sessions"])
         src, ts = "final", w["end"]
     else:
-        last = storage.snapshots(window_id, last=1)
-        if not last:
-            return {"rows": [], "total": 0, "source": None}
-        s = last[0]
-        pts, games = s["points"], s["games"]
-        players = [[] for _ in pts]
-        for t in s.get("top", []):
-            players[t["rank"] - 1] = t["players"]
-        src, ts = "live", s["ts"]
+        live = storage.kv_get("board:" + window_id)
+        if live and "points" in live:      # the whole board as the collector last read it
+            pts, games, players, elims, wins = (live[k] for k in ("points", "games", "players", "elims", "wins"))
+            entrants, ts = live.get("entrants"), live["ts"]
+        else:
+            last = storage.snapshots(window_id, last=1)
+            if not last:
+                return {"rows": [], "total": 0, "source": None}
+            s = last[0]
+            pts, games, entrants, ts = s["points"], s["games"], s.get("entrants"), s["ts"]
+            players = [[] for _ in pts]
+            for t in s.get("top", []):
+                players[t["rank"] - 1] = t["players"]
+        src = "live"
+    team = lambda i: players[i] if i < len(players) else []
     idx = list(range(len(pts)))
     if q:
         hits = {i for i, _ in storage.names_search(q, 50)}
-        idx = [i for i in idx if any(a in hits for a in players[i])]
+        idx = [i for i in idx if any(a in hits for a in team(i))]
     total = len(idx)
+    page = max(0, page)
     sel = idx[page * size:(page + 1) * size]
-    names = _name_map([a for i in sel for a in players[i]]) if sel and (src == "final" or sel[0] < 60) else {}
-    return {"source": src, "updated": ts, "total": total, "page": page, "size": size,
-            "rows": [{"rank": i + 1, "points": pts[i], "games": games[i],
-                      "players": [{"id": a, "name": names.get(a, a[:8])} for a in players[i]]} for i in sel]}
+    best = {}      # most eliminations / most wins on the whole board (the best placed team is named on a tie)
+    for key, vals in (("elims", elims), ("wins", wins)):
+        if vals and max(vals) > 0:
+            top = max(vals)
+            holders = [i for i, v in enumerate(vals) if v == top]
+            best[key] = (top, holders[0], len(holders) - 1)
+    shown = sel + [b[1] for b in best.values()] + ([0] if pts else [])
+    names = _name_map([a for i in shown for a in team(i)])
+    people = lambda i: [{"id": a, "name": names.get(a, a[:8])} for a in team(i)]
+    goal = (service.goal_of(w["meta"]) or {}).get("rank")
+    return {"source": src, "updated": ts, "total": total, "page": page, "size": size, "entrants": entrants, "listed": len(pts),
+            "leader": {"points": pts[0], "players": people(0)} if pts else None,
+            "best": {k: {"value": v, "others": n, "players": people(i)} for k, (v, i, n) in best.items()},
+            "goal_points": pts[goal - 1] if goal and goal <= len(pts) else None,
+            "rows": [{"rank": i + 1, "points": pts[i], "games": games[i], "players": people(i),
+                      "elims": elims[i] if elims else None, "wins": wins[i] if wins else None} for i in sel]}
 
 
 # ---------------------------------------------------------------- archive / classes

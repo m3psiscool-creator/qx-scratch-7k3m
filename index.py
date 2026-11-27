@@ -8,7 +8,7 @@ import time
 from fastapi import FastAPI, Header, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from fngameanalyzer import art, auth, signin, collector, config, drops, insights, me, service, storage, strategy, tracks
+from fngameanalyzer import alerts, art, auth, signin, collector, config, droplab, drops, insights, me, service, storage, strategy, tracks
 
 app = FastAPI()
 
@@ -19,7 +19,7 @@ CACHE_TTL = {"/api/predict": 120, "/api/bubble": 120, "/api/home": 20, "/api/liv
              "/api/window": 60, "/api/board": 30, "/api/series": 30, "/api/thresholds": 30,
              "/api/archive": 300, "/api/classes": 300, "/api/class": 300, "/api/fncs": 120,
              "/api/players": 300, "/api/player": 300,
-             "/api/scoring": 600, "/api/profile": 600, "/api/pace": 300, "/api/safety": 120, "/api/ladder": 120, "/api/tempo": 600, "/api/me": 30, "/api/account": 600, "/api/sessions": 120, "/api/drops/events": 120, "/api/drops/info": 300, "/api/drops/grid": 120, "/api/drops/area": 120, "/api/drops/hotspots": 120, "/api/drops/loot": 300, "/api/maps": 300, "/api/tracks/player": 60, "/api/tracks/recent": 120, "/api/tracks/windows": 120, "/api/tracks/window": 120, "/api/tracks/playerwindow": 120, "/api/tracks/game": 600, "/api/drops/areas": 120, "/api/calendar.ics": 300, "/api/health": 30, "/api/art": 21600, "/api/public/demo": 3600}
+             "/api/scoring": 600, "/api/profile": 600, "/api/pace": 300, "/api/safety": 120, "/api/ladder": 120, "/api/tempo": 600, "/api/me": 30, "/api/account": 600, "/api/sessions": 120, "/api/drops/events": 120, "/api/drops/info": 300, "/api/drops/grid": 120, "/api/drops/area": 120, "/api/drops/hotspots": 120, "/api/drops/loot": 300, "/api/tracks/player": 60, "/api/tracks/recent": 120, "/api/tracks/windows": 120, "/api/tracks/window": 120, "/api/tracks/playerwindow": 120, "/api/tracks/game": 600, "/api/drops/areas": 120, "/api/calendar.ics": 300, "/api/health": 30, "/api/art": 21600, "/api/public/demo": 3600}
 
 
 # API paths anyone may call (sign-in itself, the tournament pictures, the calendar feed, aggregate numbers for the signed-out home page)
@@ -28,6 +28,30 @@ OPEN_API = ("/api/auth/", "/api/public/", "/api/art", "/api/calendar.ics")
 SELF_AUTH = ("/api/admin/", "/api/tick", "/api/login")
 MAIN_HOST = "fncslab.com"
 ALT_HOSTS = {"www.fncslab.com", "fncslab.org", "www.fncslab.org", "fncslab.info", "www.fncslab.info", "fncslab.store", "www.fncslab.store"}
+
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Content-Security-Policy": "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+}
+
+
+@app.middleware("http")
+async def headers(request, call_next):
+    # link preview bots and uptime monitors send HEAD: pages answer it like GET, without the body.
+    # Never for /api/ (a HEAD must not run the collector or any other action).
+    head = request.method == "HEAD" and not request.url.path.startswith("/api/")
+    if head:
+        request.scope["method"] = "GET"
+    resp = await call_next(request)
+    for k, v in SECURITY_HEADERS.items():
+        resp.headers.setdefault(k, v)
+    if head:
+        return Response(status_code=resp.status_code, headers=dict(resp.headers))
+    return resp
 
 
 @app.middleware("http")
@@ -115,6 +139,64 @@ def auth_me(authorization: str = Header(default="")):
     return {"user": {k: u.get(k, "") for k in ("name", "first", "picture", "email")}}
 
 
+def _bearer(authorization):
+    return signin.verify(str(authorization or "").replace("Bearer ", "", 1))
+
+
+@app.get("/api/droplab/access")
+def droplab_access(authorization: str = Header(default="")):
+    return _api(lambda: {"allowed": droplab.allowed(_bearer(authorization))})
+
+
+@app.post("/api/droplab/ticket")
+def droplab_ticket(authorization: str = Header(default="")):
+    """A one-minute pass into droplab.fncslab.com, for Google accounts the owner listed."""
+    u = _bearer(authorization)
+    try:
+        if not droplab.allowed(u):
+            return _err("This Google account does not have access to Droplab.", 403)
+        return {"ticket": droplab.ticket(u), "url": droplab.URL}
+    except Exception as e:
+        return _err(e)
+
+
+@app.get("/api/admin/droplab")
+def admin_droplab(x_admin_key: str = Header(default="")):
+    if not _is_admin(x_admin_key):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    return _api(droplab.overview)
+
+
+@app.post("/api/admin/droplab")
+async def admin_droplab_set(req: Request, x_admin_key: str = Header(default="")):
+    """Owner only: {email, allow}."""
+    if not _is_admin(x_admin_key):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    try:
+        b = await req.json()
+        return droplab.set_access(b.get("email"), bool(b.get("allow")))
+    except Exception as e:
+        return _err(e)
+
+
+@app.get("/api/admin/discord")
+def admin_discord(x_admin_key: str = Header(default="")):
+    if not _is_admin(x_admin_key):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    return _api(alerts.status)
+
+
+@app.post("/api/admin/discord")
+async def admin_discord_set(req: Request, x_admin_key: str = Header(default="")):
+    """Owner only: {url} saves a Discord webhook (empty disconnects)."""
+    if not _is_admin(x_admin_key):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    try:
+        return alerts.connect((await req.json()).get("url"))
+    except Exception as e:
+        return _err(e)
+
+
 @app.get("/api/public/demo")
 def public_demo():
     return _api(drops.demo)
@@ -179,11 +261,6 @@ def map_image(name: str):
     with open(path, "rb") as f:
         return Response(f.read(), media_type="image/jpeg" if name.endswith(".jpg") else "image/png",
                         headers={"Cache-Control": "public, max-age=86400"})
-
-
-@app.get("/map.js")
-def map_js():
-    return _file("map.js", "application/javascript; charset=utf-8")
 
 
 @app.get("/landing.js")
@@ -364,11 +441,6 @@ def api_drops_grid(window: str, top: int = 100, game: int = 0):
 @app.get("/api/drops/hotspots")
 def api_drops_hotspots(window: str, top: int = 100, game: int = 0):
     return _api(drops.hotspots, window, max(1, top), game)
-
-
-@app.get("/api/maps")
-def api_maps():
-    return _api(drops.maps)
 
 
 @app.get("/api/drops/loot")
@@ -719,9 +791,46 @@ async def seed_window(req: Request, x_admin_key: str = Header(default="")):
     return {"ok": True, "window_id": w["window_id"]}
 
 
+# the public pages have real addresses (search engines, shared links, Google's consent screen): title and description per page
+PUBLIC_PAGES = {
+    "about": ("About", "What FNCS Lab is: cutoff predictions, strategy, drop spots and rotations for Fortnite tournaments."),
+    "how": ("How it works", "Where FNCS Lab's numbers come from and what they mean: data, cutoff predictions, contest rate and limits."),
+    "faq": ("FAQ", "Short answers about FNCS Lab: price, data sources, safety and prediction accuracy."),
+    "privacy": ("Privacy policy", "What FNCS Lab collects, what stays in your browser and your choices."),
+    "terms": ("Terms of use", "The terms for using FNCS Lab."),
+    "contact": ("Contact", "Report a bug, ask a question or ask for your data to be removed."),
+}
+
+
+def _page_html(page):
+    title, desc = PUBLIC_PAGES[page]
+    with open(os.path.join(WEB, "index.html"), encoding="utf-8") as f:
+        html = f.read()
+    url = f"https://{MAIN_HOST}/{page}"
+    for pattern, value in ((r"(<title>)[^<]*", f"{title} · FNCS Lab"),
+                           (r'(<meta name="description" content=")[^"]*', desc),
+                           (r'(<meta property="og:title" content=")[^"]*', f"{title} · FNCS Lab"),
+                           (r'(<meta property="og:description" content=")[^"]*', desc),
+                           (r'(<meta property="og:url" content=")[^"]*', url),
+                           (r'(<link rel="canonical" href=")[^"]*', url)):
+        html = re.sub(pattern, lambda m: m.group(1) + value.replace('"', "&quot;"), html, count=1)
+    return html
+
+
+NOT_FOUND = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Page not found · FNCS Lab</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#0b0d14;color:#eef0f8;font:16px/1.5 system-ui,sans-serif;text-align:center;padding:20px">
+<div><h1 style="margin:0 0 8px">Page not found</h1><p style="color:#b4b9d0">There is nothing at this address.</p><p><a style="color:#9588ff" href="/">Go to FNCS Lab</a></p></div></body></html>"""
+
+
+@app.exception_handler(404)
+def not_found(request: Request, exc):
+    if request.url.path.startswith("/api/"):
+        return JSONResponse({"error": "Not found"}, status_code=404)
+    return HTMLResponse(NOT_FOUND, status_code=404)
+
+
 @app.get("/{page}", response_class=HTMLResponse, include_in_schema=False)
-def public_page(page: str):
-    """Addresses for the public pages (shared links, Google's consent screen): the app opens them as #/page."""
-    if page in ("about", "how", "faq", "privacy", "terms", "contact"):
-        return RedirectResponse("/#/" + page, status_code=302)
-    return JSONResponse({"error": "Not found"}, status_code=404)
+def public_page(page: str, request: Request):
+    if page in PUBLIC_PAGES:
+        return HTMLResponse(_page_html(page), headers={"Cache-Control": "public, max-age=60"})
+    return not_found(request, None)

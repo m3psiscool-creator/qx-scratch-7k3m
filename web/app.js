@@ -20,7 +20,7 @@ setInterval(() => { countdowns(); const c = $("#clock"); if (c) c.textContent = 
 // ---------------------------------------------------------------- shell: navigation, theme, region
 const NAV = [
   { g: "", items: [["home", "Home", "home", "#/"]] },
-  { g: "Plan", items: [["strategy", "Strategy", "target", "#/strategy"], ["me", "My results", "user", "#/me"], ["drops", "Dropspots", "map", "#/drops"], ["map", "Map", "pin", "#/map"], ["rotations", "Rotations", "route", "#/rotations"], ["schedule", "Schedule", "cal", "#/schedule"], ["fncs", "FNCS", "trophy", "#/fncs"]] },
+  { g: "Plan", items: [["strategy", "Strategy", "target", "#/strategy"], ["me", "My results", "user", "#/me"], ["drops", "Dropspots", "map", "#/drops"], ["droplab", "Droplab", "pin", "#/droplab"], ["rotations", "Rotations", "route", "#/rotations"], ["schedule", "Schedule", "cal", "#/schedule"], ["fncs", "FNCS", "trophy", "#/fncs"]] },
   { g: "Research", items: [["archive", "Archive", "archive", "#/archive"], ["classes", "Gamemodes", "layers", "#/classes"], ["players", "Players", "user", "#/players"]] },
 ];
 const MOBILE = ["home", "strategy", "schedule", "archive"];
@@ -30,7 +30,7 @@ $("#mnav").innerHTML = MOBILE.map(k => { const [, l, i, h] = flat.find(x => x[0]
 $("#morebtn").onclick = e => {
   e.stopPropagation(); const old = $(".more-pop"); if (old) return old.remove();
   const d = document.createElement("div"); d.className = "more-pop";
-  d.innerHTML = flat.filter(x => !MOBILE.includes(x[0])).map(([k, l, i, h]) => `<a href="${h}">${icon(i)}${l}</a>`).join("") + `<a href="javascript:void 0" id="mfb">${icon("info")}Send feedback</a>`;
+  d.innerHTML = flat.filter(x => !MOBILE.includes(x[0])).map(([k, l, i, h]) => `<a href="${h}" data-p="${k}">${icon(i)}${l}</a>`).join("") + `<a href="javascript:void 0" id="mfb">${icon("info")}Send feedback</a>`;
   setTimeout(() => { const f = $("#mfb"); if (f) f.onclick = ev => { ev.stopPropagation(); d.remove(); feedbackPop(); }; });
   document.body.appendChild(d);
 };
@@ -378,9 +378,11 @@ async function tabPredictions(w, open) {
   }
 }
 async function tabLeaderboard(w, open) {
-  $("#panel").innerHTML = `<div class="card"><div class="hd"><h2>Leaderboard</h2></div><div class="row"><div><input id="q" placeholder="Search player name"></div><div style="flex:0"><button class="sec" id="qb">Search</button></div></div><div id="bd" style="margin-top:10px"></div></div>`;
-  $("#qb").onclick = () => { TQ = $("#q").value.trim(); TPAGE = 0; boardLoad(); };
-  $("#q").onkeydown = e => { if (e.key === "Enter") $("#qb").click(); };
+  $("#panel").innerHTML = `<div id="lbk"></div><div class="card lb"><div class="hd"><h2>Leaderboard</h2><span class="sub" id="lbsub"></span></div>
+    <div class="lb-tools"><div class="lb-search">${icon("search")}<input id="q" type="search" placeholder="Search player name" autocomplete="off" aria-label="Search player name"></div><div class="lb-pager" id="lbpg"></div></div>
+    <div id="bd">${skel(1, 320)}</div></div>`;
+  let wait = 0;
+  $("#q").oninput = () => { clearTimeout(wait); wait = setTimeout(() => { if (!$("#q")) return; TQ = $("#q").value.trim(); TPAGE = 0; boardLoad(); }, 350); };
   await boardLoad();
   if (open) every(60000, () => { if (TPAGE === 0 && !TQ) boardLoad(); });
 }
@@ -475,14 +477,30 @@ async function thresholds(compact) {
   if (compact) keys = keys.filter(k => [1, 10, 35, 50, 100, 250, 500, 1000, 2000, 5000, 10000].includes(k) || (TW.goal && k === TW.goal.rank));
   el.innerHTML = keys.length ? table(["Rank", "Points " + (t.source === "live" ? "now" : "final")], keys.map(k => [compact ? `Top ${k.toLocaleString()}` : `<a href="javascript:void 0" onclick="$('#x').value=${k};predict()">Top ${k.toLocaleString()}</a>`, nf(r[k])]), ["", "n"]) + `<p class="small">${t.source === "live" ? "Updated " + ago(Math.round(Date.now() / 1000 - t.updated)) : "Final board"}${t.entrants ? " · " + nf(t.entrants) + " entrants" : ""}</p>` : '<p class="mut">No board yet.</p>';
 }
+const teamLinks = ps => ps.length ? ps.map(p => `<a href="#/player/${p.id}">${esc(p.name)}</a>`).join("") : '<span class="mut">–</span>';
+let LBSEQ = 0;
 async function boardLoad() {
-  const b = await j(`/api/board?window=${encodeURIComponent(TW.window_id)}&page=${TPAGE}&q=${encodeURIComponent(TQ)}`);
-  const el = $("#bd"); if (!el) return;
-  if (b.error || !b.rows) return el.innerHTML = `<p class="mut">${esc(b.error || "No board yet.")}</p>`;
+  const seq = ++LBSEQ, wid = TW.window_id;
+  const b = await j(`/api/board?window=${encodeURIComponent(wid)}&page=${TPAGE}&q=${encodeURIComponent(TQ)}`);
+  const el = $("#bd"); if (!el || seq !== LBSEQ || TW.window_id !== wid) return;   // an older answer must not replace a newer one
+  if (b.error || !b.source) {
+    $("#lbk").innerHTML = $("#lbpg").innerHTML = $("#lbsub").innerHTML = "";
+    el.innerHTML = `<p class="lb-empty">${esc(b.error || (TW.status === "upcoming" ? "The leaderboard appears once the event starts." : ACTIVE.includes(TW.status) ? "Waiting for the first board. It updates about every 5 minutes while the event runs." : "No leaderboard has been collected for this event yet."))}</p>`;
+    return;
+  }
+  const solo = TW.mode === "solo", goal = TW.goal ? TW.goal.rank : 0, names = ps => ps.map(p => esc(p.name)).join(", ") || "–";
+  $("#lbsub").innerHTML = b.source === "live" ? `<span class="pill live">LIVE</span> updated ${ago(Math.max(0, Math.round(Date.now() / 1000 - b.updated)))}` : '<span class="pill">Final</span>';
+  const tile = (label, key) => { const x = b.best && b.best[key], row = b.rows[0]; return kpi(label, x ? nf(x.value) : "–", x ? `<span>${names(x.players)}${x.others ? ` <b>+${x.others} tied</b>` : ""}</span>` : row && row[key] != null ? "none yet" : "not recorded yet"); };
+  $("#lbk").innerHTML = `<div class="kpis">${kpi("Leading score", b.leader ? nf(b.leader.points) : "–", b.leader ? `<span>${names(b.leader.players)}</span>` : "", "hero")}${
+    b.goal_points != null ? kpi("Top " + nf(goal) + " cutoff", nf(b.goal_points), [esc(TW.goal.kind), b.source === "live" ? "right now" : "final"]) : kpi(solo ? "Players" : "Teams", nf(b.entrants || b.listed), "on the leaderboard")}${tile("Most kills", "elims")}${tile("Most wins", "wins")}</div>`;
   const pages = Math.max(1, Math.ceil(b.total / b.size));
-  el.innerHTML = table(["#", "Player", "Pts", "G"], b.rows.map(r => [r.rank, r.players.length ? r.players.map(p => `<a href="#/player/${p.id}">${esc(p.name)}</a>`).join(" + ") : '<span class="mut">–</span>', nf(r.points), r.games]), ["", "", "n", "n"]) +
-    `<div class="row" style="margin-top:12px;align-items:center"><button class="sec" ${TPAGE <= 0 ? "disabled" : ""} id="pv">‹ Prev</button><span class="small" style="text-align:center">page ${TPAGE + 1} / ${pages} · ${nf(b.total)} rows${b.source === "live" ? " · names shown for the top 60 live" : ""}</span><button class="sec" ${TPAGE + 1 >= pages ? "disabled" : ""} id="nx">Next ›</button></div>`;
+  $("#lbpg").innerHTML = `<button class="sec" id="pv" ${TPAGE <= 0 ? "disabled" : ""} aria-label="Previous page">‹</button><span>${b.total ? nf(TPAGE * b.size + 1) + "–" + nf(Math.min(b.total, (TPAGE + 1) * b.size)) : 0} of ${nf(b.total)}</span><button class="sec" id="nx" ${TPAGE + 1 >= pages ? "disabled" : ""} aria-label="Next page">›</button>`;
   $("#pv").onclick = () => { TPAGE--; boardLoad(); }; $("#nx").onclick = () => { TPAGE++; boardLoad(); };
+  if (!b.rows.length) { el.innerHTML = `<p class="lb-empty">${TQ ? "No team on this leaderboard matches “" + esc(TQ) + "”." : "Nobody on the board yet."}</p>`; return; }
+  const mine = ACCT ? ACCT.id : "", cutRow = `<tr class="lb-cut"><td colspan="6"><span>Top ${nf(goal)}${TW.goal ? " · " + esc(TW.goal.label) : ""}</span></td></tr>`;
+  const rows = b.rows.map(r => `<tr class="${r.players.some(p => p.id === mine) ? "me" : ""}"><td><span class="rk ${r.rank <= 3 ? "r" + r.rank : ""}">${nf(r.rank)}</span></td><td class="lb-team"><div>${teamLinks(r.players)}</div></td><td class="n lb-g">${r.games}</td><td class="n">${r.elims == null ? "–" : nf(r.elims)}</td><td class="n ${r.wins ? "lb-w" : "mut"}">${r.wins == null ? "–" : r.wins}</td><td class="n lb-p">${nf(r.points)}</td></tr>${goal && !TQ && r.rank === goal ? cutRow : ""}`).join("");
+  el.innerHTML = `<div class="scroll"><table class="lb-table"><thead><tr><th>Rank</th><th>${solo ? "Player" : "Team"}</th><th class="n lb-g">Games</th><th class="n">Kills</th><th class="n">Wins</th><th class="n">Points</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="small" style="margin:12px 0 0">Kills and wins are added up from the games Epic lists for each ${solo ? "player" : "team"}${solo ? "" : "; kills are the whole team’s"}.</p>`;
 }
 
 // ---------------------------------------------------------------- Schedule
@@ -740,11 +758,52 @@ async function status() {
   };
 }
 
+// ---------------------------------------------------------------- Droplab (a separate site, for listed Google accounts only)
+let DL_FOR = null;   // the session token the menu entry was last checked for
+async function droplabNav() {
+  const t = sessionOk() ? SESSION.token : "";
+  if (t === DL_FOR) return;
+  DL_FOR = t; document.body.classList.remove("droplab-ok");
+  if (!t) return;
+  const r = await j("/api/droplab/access").catch(() => null);
+  if (DL_FOR === t) document.body.classList.toggle("droplab-ok", !!(r && r.allowed));
+}
+// asks the server for a one-minute ticket and posts it to Droplab (a form, so it never appears in an address)
+async function droplabPage() {
+  app.innerHTML = '<div class="card">Opening Droplab…</div>';
+  const r = await j("/api/droplab/ticket", { method: "POST" }).catch(() => ({ error: "Could not reach the site." }));
+  if (location.hash !== "#/droplab") return;
+  if (!r.ticket) { app.innerHTML = `<div class="card"><h2>Droplab</h2><p>${esc(r.error || "Droplab could not be opened.")}</p><p class="small">Signed in as ${esc((SESSION && SESSION.user || {}).email || "")}. Droplab is limited to invited accounts.</p><a href="#/">Back to home</a></div>`; return; }
+  const f = document.createElement("form"); f.method = "post"; f.action = r.url;
+  f.innerHTML = '<input type="hidden" name="ticket">'; f.firstChild.value = r.ticket; document.body.appendChild(f);
+  history.replaceState(null, "", "#/");   // Back from Droplab returns to the home page, not to this redirect
+  f.submit();
+}
+
 // ---------------------------------------------------------------- Router
+// the section being shown: the part after "#/", or the real address of a public page (/about)
+function currentPage() {
+  const h = location.hash.replace(/^#\/?/, "").split("/")[0], path = location.pathname.replace(/^\/|\/$/g, "");
+  return h || (location.hash ? "" : PUBLIC_PAGES.includes(path) ? path : "");
+}
+// page counts for Vercel Web Analytics: only the section name ever leaves the browser, never what follows it
+let VIEW = "";
+window.va("beforeSend", e => ({ ...e, url: location.origin + VIEW }));
+function trackView(p) {
+  const path = "/" + (/^[a-z]{1,20}$/.test(p) ? p : "");
+  if (path === VIEW) return;
+  VIEW = path; window.va("pageview", { path, route: path });
+}
 async function route() {
   clearAll();
   applySessionUi();
-  const h = location.hash.replace(/^#\/?/, ""), parts = h.split("/"), p = parts[0];
+  droplabNav();
+  // moving on from a public page's own address: continue at the site root
+  if (location.hash && location.pathname !== "/") history.replaceState(null, "", "/" + location.hash);
+  const h = location.hash.replace(/^#\/?/, ""), parts = h.split("/"), p = currentPage();
+  trackView(sessionOk() || PUBLIC_PAGES.includes(p) ? p : "");
+  document.title = "FNCS Lab";
+  if (!sessionOk() && p === "droplab") sessionStorage.setItem("after", "#/droplab");   // go there once signed in
   if (!sessionOk()) { window.scrollTo(0, 0); return PUBLIC_PAGES.includes(p) ? publicPage(p) : landing(); }   // everything else is for signed-in visitors only
   if (PUBLIC_PAGES.includes(p)) { window.scrollTo(0, 0); setNav(p); return publicPage(p); }
   const page = p || "home", arg = decodeURIComponent(parts.slice(1).join("/"));
@@ -762,8 +821,9 @@ async function route() {
     else if (page === "player") await playerPage(arg);
     else if (page === "me") await myPage();
     else if (page === "drops") await dropsPage(arg);
-    else if (page === "map") await mapPage(arg);
+    else if (page === "map") location.replace("#/drops");   // the Map tab was removed; old links land on Dropspots
     else if (page === "rotations") await rotationsPage(arg);
+    else if (page === "droplab") await droplabPage();
     else if (page === "fncs") await fncs();
     else if (page === "accuracy") await accuracy();
     else if (page === "status") await status();

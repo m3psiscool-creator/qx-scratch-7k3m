@@ -64,7 +64,7 @@ def ingest(body):
 
 
 def _turner(wid):
-    """(u, v) in the stored frame -> integers of 1/SCALE across the map picture of this window (turned like the Map tab)."""
+    """(u, v) in the stored frame -> integers of 1/SCALE across the map picture of this window (turned like the in-game map)."""
     row = next((r for r in storage.window_list() if r["window_id"] == wid), None)
     nrot = drops._rot_of(row) if row else 0
     vw = drops._vwin(row)

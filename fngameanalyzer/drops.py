@@ -68,7 +68,7 @@ for _c, (_f, _n, _fit, _min) in _RAW.items():
     if _min:
         MAPS[_c]["min_on_land"] = _min
 # the tournament island of the codename PiperBoot is the new Surf City (no mountain, rebuilt harbour), not the Dec 2025 map of the game files
-# (web/maps/raw-surfcity.jpg, kept in the catalog as "Surf City V1"): 99.6% of the real landings are on the new picture's land, none on the mountain
+# (web/maps/raw-surfcity.jpg, kept as the older "Surf City V1" picture): 99.6% of the real landings are on the new picture's land, none on the mountain
 MAPS["PiperBoot"]["credit"] = "Map: Surf City (new), Epic Games (map render from the Fortnite Wiki, version 42.20)"
 CODENAMES = ("ForbiddenBlastBerry", "SourSpawn", "BlastBerry", "DashBerry", "PiperBoot", "JumpBear", "MatchMist", "PunchBerry", "RopeSmile",
              "TigerRanch", "TimberStake")
@@ -949,58 +949,6 @@ def _area_loot(window_id, a, mask, base, poly):
     return {"chests": chests, "lootage": None if rate is None else round(rate, 3), "teams_per_game": round(teams, 2),
             "players_per_game": round(players, 2), "chests_per_player": round(chests / max(players, 0.25), 2) if chests else 0,
             "free_chests": round(chests * (1 - rate), 1) if chests else 0, "chest_matches": M}
-
-
-# ---------------------------------------------------------------- the interactive map tab: every map with chest data
-# Every map fortnite.gg lists, by the name the game uses: (key, name, mode, picture). The key is the playlist codename (or BR); the
-# picture is the real map texture where the game files have it, else the wiki icon, else none. Matched to the game textures by their
-# named locations and by looking at each map side by side (MatchMist = Elite Stronghold: ELITE EXPERIMENTS, TOP TIER TRAINING...).
-CATALOG = [
-    ("BR2", "Battle Royale (season 43)", "Battle Royale", "/maps/br-island2.jpg"),
-    ("BR", "Battle Royale (season 42 and earlier)", "Battle Royale", "/maps/br-island.jpg"),
-    ("OG", "OG", "OG", "/maps/og.jpg"),
-    ("ForbiddenBlastBerry", "Venture", "Blitz", "/maps/raw-forbiddenblastberry.jpg"),
-    ("Asteria", "Asteria Awakened", "Blitz", ""),
-    ("Hawkins", "Stranger Things", "Blitz", "/maps/icon-hawkins.png"),
-    ("Starfall", "Starfall Island", "Blitz", "/maps/icon-starfall.png"),
-    ("Stark", "Stark Island", "Blitz", "/maps/icon-stark.png"),
-    ("BlastBerry", "Venture", "Reload", "/maps/raw-blastberry.jpg"),
-    ("PunchBerry", "Oasis", "Reload", "/maps/raw-punchberry.jpg"),
-    ("TigerRanch", "Slurp Rush", "Reload", "/maps/raw-tigerranch.jpg"),
-    ("TimberStake", "Squid Grounds", "Reload", "/maps/raw-timberstake.jpg"),
-    ("PiperBoot", "Surf City (new)", "Reload", "/maps/raw-surfcity2.jpg"),
-    ("SurfCityV1", "Surf City V1", "Reload", "/maps/raw-surfcity.jpg"),
-    ("SourSpawn", "Nitemare Island", "Reload", "/maps/raw-nitemare.jpg"),
-    ("MatchMist", "Elite Stronghold", "Reload", "/maps/raw-matchmist.jpg"),
-    ("DashBerry", "Springfield", "Reload", "/maps/raw-dashberry.jpg"),
-]
-
-
-def maps():
-    """Every map with its picture, and for the ones we have chest data for the tournament to read its sites from."""
-    avail = storage.drops_available()
-    best = {}
-    for w in storage.window_list():
-        if w["window_id"] not in avail:
-            continue
-        key = _map_key(w)
-        n = avail[w["window_id"]][0]
-        if key not in best or n > best[key][0]:
-            best[key] = (n, w)
-    out = []
-    for key, name, mode, picture in CATALOG:
-        row = {"key": key, "name": name, "mode": mode, "image": picture, "window_id": None, "matches": 0, "chests": 0, "kinds": {}, "landings": 0}
-        if key in best:
-            n, w = best[key]
-            sites, M = _sites(w, kinds=CTN_KINDS)
-            if sites:
-                kinds = {}
-                for c in sites:
-                    kinds[c.get("cls", "chest")] = kinds.get(c.get("cls", "chest"), 0) + 1
-                row.update(window_id=w["window_id"], matches=M, landings=n, region=w["region"], kinds=kinds,
-                           chests=sum(v for k, v in kinds.items() if k in CHEST_KINDS))
-        out.append(row)
-    return out
 
 
 _demo = {"t": 0, "v": None}

@@ -58,6 +58,19 @@ foreach (var file in args)
             if (p.DeathLocation != null)
                 sb.Append(",\"death\":[").Append(p.DeathLocation.X.ToString("F0", inv)).Append(',').Append(p.DeathLocation.Y.ToString("F0", inv)).Append(',')
                   .Append((p.DeathTimeDouble ?? p.DeathTime ?? 0).ToString("F1", inv)).Append(']');
+            if (Environment.GetEnvironmentVariable("GLIDE") == "1" && exit >= 0 && land >= 0)
+            {
+                sb.Append(",\"g\":[");
+                for (int i = Math.Max(0, exit - 2); i <= Math.Min(L.Count - 1, land + 1); i++)
+                {
+                    var rm = L[i].ReplicatedMovement.Value;
+                    if (i > Math.Max(0, exit - 2)) sb.Append(',');
+                    sb.Append('[').Append(T(i).ToString("F2", inv)).Append(',').Append(rm.Location.X.ToString("F0", inv)).Append(',').Append(rm.Location.Y.ToString("F0", inv)).Append(',').Append(rm.Location.Z.ToString("F0", inv))
+                      .Append(',').Append(rm.LinearVelocity.X.ToString("F0", inv)).Append(',').Append(rm.LinearVelocity.Y.ToString("F0", inv)).Append(',').Append(rm.LinearVelocity.Z.ToString("F0", inv))
+                      .Append(',').Append(L[i].bIsSkydivingFromBus == true ? 1 : 0).Append(']');
+                }
+                sb.Append(']');
+            }
             if (land >= 0)
             {
                 var lp = P(land);
@@ -93,6 +106,31 @@ foreach (var file in args)
             sb.Append('[').Append(Q(kv.Key)).Append(',').Append(kv.Value.x.ToString("F0", inv)).Append(',').Append(kv.Value.y.ToString("F0", inv)).Append(',').Append(kv.Value.t.ToString("F0", inv)).Append(']');
         }
         sb.Append("]");
+        if (Environment.GetEnvironmentVariable("GROUND") == "1")
+        {
+            // surfaces players stood or moved on: two samples in a row with no vertical speed, once per 4 m square per replay
+            var seen = new HashSet<(int, int, int)>();
+            sb.Append(",\"ground\":[");
+            bool firstG = true;
+            foreach (var p in replay.PlayerData.Where(p => p.Locations.Count > 5))
+            {
+                FVector prev = null; bool prevFlat = false;
+                foreach (var m in p.Locations)
+                {
+                    if (!m.ReplicatedMovement.HasValue) continue;
+                    var r = m.ReplicatedMovement.Value; var l = r.Location;
+                    bool flat = m.bIsSkydivingFromBus != true && Math.Abs(r.LinearVelocity.Z) < 1 && l.Z < 30000;
+                    if (flat && prevFlat && Math.Abs(l.Z - prev.Z) < 60 && (Math.Abs(l.X) > 1 || Math.Abs(l.Y) > 1)
+                        && seen.Add(((int)Math.Floor(l.X / 400), (int)Math.Floor(l.Y / 400), (int)Math.Floor(l.Z / 200))))
+                    {
+                        if (!firstG) sb.Append(','); firstG = false;
+                        sb.Append('[').Append(l.X.ToString("F0", inv)).Append(',').Append(l.Y.ToString("F0", inv)).Append(',').Append(l.Z.ToString("F0", inv)).Append(']');
+                    }
+                    prev = l; prevFlat = flat;
+                }
+            }
+            sb.Append(']');
+        }
         if (Environment.GetEnvironmentVariable("TRACKS") == "1") AppendTracks(sb, replay, reader);
         sb.Append("}");
     }

@@ -1,0 +1,65 @@
+// Runs before every request to droplab.fncslab.com: nothing is served without a valid cookie.
+// fncslab.com signs a one-minute ticket for listed Google accounts (fngameanalyzer/droplab.py) and posts it to
+// /api/enter; both sides share DROPLAB_SECRET. Fails closed: without the secret nobody gets in.
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { next } from '@vercel/functions';
+
+export const config = { runtime: 'nodejs' };
+
+const SITE = 'https://fncslab.com/#/droplab';
+const COOKIE = 'droplab';
+const HOURS = 12;
+
+const sign = (body, secret) => createHmac('sha256', secret).update(body).digest('base64url');
+
+// token -> payload, only if the signature, the kind (ticket or cookie) and the expiry all hold
+export function check(token, kind, secret, now = Date.now()) {
+  const [body, sig, extra] = String(token || '').split('.');
+  if (!secret || !body || !sig || extra !== undefined) return null;
+  const want = Buffer.from(sign(body, secret)), got = Buffer.from(sig);
+  if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
+  try {
+    const p = JSON.parse(Buffer.from(body, 'base64url').toString());
+    return p.k === kind && p.exp * 1000 > now ? p : null;
+  } catch (e) { return null; }
+}
+
+export function make(payload, secret) {
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  return `${body}.${sign(body, secret)}`;
+}
+
+const page = (status, text) => new Response(
+  `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Droplab</title>
+<body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#0c0b14;color:#e9e7f5;font:16px/1.5 system-ui,sans-serif;text-align:center;padding:20px">
+<div><h1 style="margin:0 0 8px">Drop<span style="color:#a78bfa">lab</span></h1><p>${text}</p><p><a style="color:#a78bfa" href="${SITE}">Continue through FNCS Lab</a></p></div>`,
+  { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+
+export default async function middleware(request) {
+  const secret = (process.env.DROPLAB_SECRET || '').trim();
+  const url = new URL(request.url);
+  if (!secret) return page(503, 'Droplab is closed: sign-in is not set up.');
+
+  if (url.pathname === '/api/enter') {
+    if (request.method !== 'POST') return Response.redirect(SITE, 302);
+    let ticket = '';
+    try { ticket = (await request.formData()).get('ticket'); } catch (e) { /* not a form: refused below */ }
+    const t = check(ticket, 'ticket', secret);
+    if (!t) return page(403, 'That sign-in pass was not accepted or has expired.');
+    const exp = Math.floor(Date.now() / 1000) + HOURS * 3600;
+    return new Response(null, {
+      status: 303,
+      headers: {
+        location: '/',
+        'cache-control': 'no-store',
+        'set-cookie': `${COOKIE}=${make({ k: 'cookie', sub: t.sub, exp }, secret)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${HOURS * 3600}`,
+      },
+    });
+  }
+
+  const found = (request.headers.get('cookie') || '').split(';').map((c) => c.trim()).find((c) => c.startsWith(COOKIE + '='));
+  if (found && check(found.slice(COOKIE.length + 1), 'cookie', secret)) return next();
+  // a visitor opening the page is sent to sign in; files are simply refused
+  if (url.pathname === '/') return Response.redirect(SITE, 302);
+  return page(401, 'Sign in to open Droplab.');
+}

@@ -17,7 +17,7 @@ const FAQ = [
 const faqBlock = (items = FAQ) => `<div class="faq">${items.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join("")}</div>`;
 
 const pubFoot = () => `<footer class="pubfoot"><div class="pf-brand"><b>FNCS Lab</b><span>Cutoff predictions, drop spots and rotations for Fortnite tournaments.</span></div>
-  <nav aria-label="Site"><a href="#/about">About</a><a href="#/how">How it works</a><a href="#/faq">FAQ</a><a href="#/contact">Contact</a><a href="#/privacy">Privacy</a><a href="#/terms">Terms</a></nav>
+  <nav aria-label="Site"><a href="/about">About</a><a href="/how">How it works</a><a href="/faq">FAQ</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
   <p>Unofficial fan site, not affiliated with Epic Games. Predictions are estimates, not guarantees.</p></footer>`;
 
 const cta = () => sessionOk() ? "" : `<section class="pg-cta"><h2>Try it on your next cup</h2><p>Sign in with Google and the whole site opens.</p><div class="gslot" style="display:flex;justify-content:center;margin-top:18px"></div><p class="small" id="lp-msg" style="margin-top:10px;color:var(--bad)"></p></section>`;
@@ -32,7 +32,7 @@ const PAGES = {
       <div><b>Live cutoff predictions</b><span>Low, most likely and safe points for any rank from 1 to 10,000, updated while the tournament runs.</span></div>
       <div><b>Strategy plan</b><span>Points to aim for after each game, finisher profiles, pace and a safety margin for your goal.</span></div>
       <div><b>Dropspots</b><span>Heatmaps of where qualifying teams landed, with contest rate, points and best teams for any area you draw.</span></div>
-      <div><b>Chest map</b><span>Every chest and container on the map and how often it was opened early.</span></div>
+      <div><b>Chest positions</b><span>Chests marked in Dropspots, with how often each is opened early.</span></div>
       <div><b>Rotations</b><span>Replay a game's drop and rotations and see where teams stood when each storm circle closed.</span></div>
       <div><b>Accuracy log</b><span>Every prediction is kept and scored against the real result, so you can see how far to trust it.</span></div></div></section>
     <section><h2>How it stays honest</h2>
@@ -62,7 +62,9 @@ const PAGES = {
     <p>When you sign in with Google we receive your Google account identifier, name, email address, and profile picture URL. We store the identifier, name, email address and the times you first and last signed in, so the owner can see how many people use the site. We do not receive your Google password.</p>
     <p>If you look yourself up by Epic name, the site searches Epic's <b>public</b> tournament leaderboards for that name. We do not ask for your Epic login and cannot see anything private on your Epic account. Your saved Epic name stays in your browser.</p></section>
     <section><h2>What is kept in your browser</h2>
-    <p>Your sign-in token (valid for 30 days), theme, region and similar settings are kept in your browser's local storage. The site sets no tracking or advertising cookies. Signing out removes the token.</p></section>
+    <p>Your sign-in token (valid for 30 days), theme, region and similar settings are kept in your browser's local storage. The site sets no tracking or advertising cookies. Signing out removes the token. Droplab (invited accounts only) sets one sign-in cookie that expires after 12 hours.</p></section>
+    <section><h2>Usage statistics</h2>
+    <p>We use Vercel Web Analytics to count which pages are opened. It sets no cookies. We send it only the name of the section (for example "drops"), never a player name, account or tournament, and it records general details such as country, device and browser type.</p></section>
     <section><h2>How we use it</h2>
     <p>Only to let you sign in, to keep the tools behind a sign-in, and to understand how much the site is used. We do not sell your data, share it with advertisers, or use it to send marketing email.</p></section>
     <section><h2>Services we rely on</h2>
@@ -95,5 +97,5 @@ document.addEventListener("click", e => {
   const a = e.target.closest("[data-scroll]"); if (!a) return;
   e.preventDefault();
   const go = () => { const t = document.getElementById(a.dataset.scroll); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); else window.scrollTo({ top: 0, behavior: "smooth" }); };
-  if (location.hash && location.hash !== "#/" && location.hash !== "#") { location.hash = "#/"; setTimeout(go, 80); } else go();
+  if (currentPage()) { location.hash = "#/"; setTimeout(go, 80); } else go();
 });

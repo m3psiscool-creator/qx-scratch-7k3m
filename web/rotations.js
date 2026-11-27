@@ -175,7 +175,7 @@ function rotDraw() {
   const x = c.getContext("2d"), W = c.width, S = W * RT.z, P = rotView(), g = RT.g, sc = g.scale, t = RT.t;
   x.fillStyle = "#0d2748"; x.fillRect(0, 0, W, W);
   if (RT.img) { x.drawImage(RT.img, RT.ox, RT.oy, S, S); x.fillStyle = "rgba(8,10,16,.35)"; x.fillRect(RT.ox, RT.oy, S, S); }
-  if (RT.grid) {   // A1-J10, same squares as the Dropspots and Map tabs
+  if (RT.grid) {   // A1-J10, same squares as the Dropspots tab
     x.strokeStyle = "rgba(255,255,255,0.35)"; x.lineWidth = 1; x.fillStyle = "rgba(255,255,255,0.85)"; x.font = `${Math.max(11, 13 * (W / 900))}px sans-serif`;
     for (let i = 0; i <= 10; i++) { const [a, b] = P(i / 10, i / 10); x.beginPath(); x.moveTo(a, RT.oy); x.lineTo(a, RT.oy + S); x.moveTo(RT.ox, b); x.lineTo(RT.ox + S, b); x.stroke(); }
     for (let i = 0; i < 10; i++) { const [a, b] = P((i + 0.5) / 10, (i + 0.5) / 10); x.fillText("ABCDEFGHIJ"[i], a - 4, RT.oy + 14 * (W / 900) + 2); x.fillText(String(i + 1), RT.ox + 4, b + 4); }

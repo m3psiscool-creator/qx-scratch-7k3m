@@ -66,6 +66,22 @@ pre{background:var(--sf2);border-radius:12px;padding:12px;font-size:.78rem;overf
     </ol>
   </div>
 
+  <div class="card" style="margin-top:14px">
+    <h2>Droplab access</h2>
+    <p class="small">Only these Google accounts can open droplab.fncslab.com. Removing one takes effect within 12 hours.</p>
+    <p id="dlwarn" class="small bad" hidden>The DROPLAB_SECRET setting is missing, so nobody can enter.</p>
+    <div id="dllist" style="margin-top:10px;display:flex;flex-direction:column;gap:8px"></div>
+    <div class="row" style="margin-top:10px"><input id="dlemail" type="email" list="dlusers" placeholder="Google account email" autocomplete="off" style="flex:1;min-width:220px"><datalist id="dlusers"></datalist><button id="dladd">Give access</button></div>
+    <p id="dlmsg" class="small" style="margin-top:8px"></p>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h2>Discord cutoff alerts</h2>
+    <p class="small">In Discord: channel settings, Integrations, Webhooks, New Webhook, Copy Webhook URL. Alerts post at the start, halfway and near the end of each tournament with a goal.</p>
+    <div class="row" style="margin-top:10px"><input id="dcurl" type="password" placeholder="Webhook URL" autocomplete="off" style="flex:1;min-width:220px"><button id="dcsave">Connect</button><button class="sec" id="dcoff">Disconnect</button></div>
+    <p id="dcmsg" class="small" style="margin-top:8px"></p>
+  </div>
+
   <div class="card" style="margin-top:14px"><h2>Recent collector log</h2><pre id="log">…</pre><h2 style="margin-top:14px">Epic login events</h2><pre id="alog">…</pre></div>
 </div>
 </div>
@@ -106,7 +122,7 @@ async function load(test){
   return d;
 }
 async function act(btn,fn){btn.disabled=true;try{await fn()}catch(e){say(String(e),"bad")}btn.disabled=false}
-$("#unlock").onclick=()=>{store.set("akey",$("#key").value.trim());load()};
+$("#unlock").onclick=()=>{store.set("akey",$("#key").value.trim());start()};
 $("#key").onkeydown=e=>{if(e.key==="Enter")$("#unlock").click()};
 $("#refresh").onclick=e=>act(e.target,()=>load());
 $("#test").onclick=e=>act(e.target,async()=>{say("Testing…");await load(true)});
@@ -118,5 +134,25 @@ $("#save").onclick=e=>act(e.target,async()=>{
   say("Saving…");const r=await api("/api/login",{method:"POST",body:JSON.stringify({code:c,key:store.get("akey")})});
   say(r.ok?"Login saved. Now press Make login permanent.":(r.error||"failed"),r.ok?"good":"bad"); if(r.ok)$("#code").value=""; await load();
 });
-load();
+function dlShow(d){
+  if(!d||d.unauthorized) return;
+  const m=$("#dlmsg"); if(d.error){m.className="small bad";m.textContent=d.error;return}
+  m.textContent="";
+  $("#dlwarn").hidden=d.configured;
+  $("#dllist").innerHTML=d.allowed.length?d.allowed.map(e=>'<div class="row" style="justify-content:space-between"><span>'+esc(e)+'</span><button class="sec" data-rm="'+esc(e)+'">Remove</button></div>').join(""):'<p class="small warn">Nobody has access yet. Add your own account first.</p>';
+  $("#dlusers").innerHTML=d.users.filter(u=>!d.allowed.includes(u.email.toLowerCase())).map(u=>'<option value="'+esc(u.email)+'">'+esc(u.name)+'</option>').join("");
+}
+const dlSet=async(email,allow)=>{const d=await api("/api/admin/droplab",{method:"POST",body:JSON.stringify({email,allow})});dlShow(d);return d};
+$("#dladd").onclick=e=>act(e.target,async()=>{const d=await dlSet($("#dlemail").value,true);if(!d.error)$("#dlemail").value=""});
+$("#dllist").onclick=e=>{const b=e.target.closest("[data-rm]");if(b)act(b,()=>dlSet(b.dataset.rm,false))};
+function dcShow(d){
+  if(!d||d.unauthorized) return;
+  const m=$("#dcmsg"); m.className="small "+(d.error?"bad":d.connected?"good":"warn");
+  m.textContent=d.error||(d.connected?"Connected.":"Not connected.");
+}
+const dcSet=async url=>{const d=await api("/api/admin/discord",{method:"POST",body:JSON.stringify({url})});dcShow(d);if(!d.error)$("#dcurl").value=""};
+$("#dcsave").onclick=e=>act(e.target,async()=>{const u=$("#dcurl").value.trim();if(u)await dcSet(u)});
+$("#dcoff").onclick=e=>act(e.target,()=>dcSet(""));
+async function start(){const d=await load();if(d){dlShow(await api("/api/admin/droplab"));dcShow(await api("/api/admin/discord"))}}
+start();
 </script></body></html>

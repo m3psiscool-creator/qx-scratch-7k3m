@@ -372,10 +372,6 @@ pre{background:var(--sf2);padding:10px;border-radius:10px;overflow:auto}
 }
 @media print{.side,.top,.mnav,.sbar{display:none}}
 
-.mp-tip{position:absolute;pointer-events:none;background:rgba(16,20,32,.95);color:#fff;border:1px solid var(--line2);border-radius:8px;padding:6px 9px;font-size:.78rem;line-height:1.35;z-index:3;white-space:nowrap}
-.mp-legend{display:flex;align-items:center;gap:8px;margin:8px 0 2px;font-size:.74rem;color:var(--mut)}
-.mp-legend i{flex:0 0 160px;height:8px;border-radius:5px;background:linear-gradient(90deg,hsl(130,85%,52%),hsl(65,85%,52%),hsl(0,85%,52%))}
-.mp-row{cursor:pointer}.mp-row:hover td{background:var(--ac-soft)}
 .chip.on small{color:inherit;opacity:.85}
 
 .rt-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr);gap:14px;margin-top:10px;align-items:start}
@@ -434,6 +430,7 @@ body.signedout main{max-width:1120px}
 
 /* ---------- landing page ---------- */
 .lp{display:flex;flex-direction:column;gap:96px;padding-top:12px}
+.lp-video video{display:block;width:100%;height:auto;aspect-ratio:16/9;background:#05070b;border:1px solid var(--line2);border-radius:24px;box-shadow:var(--shadow)}
 .lp-hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:56px;align-items:center;padding:56px 0 8px}
 .lp h1{font-size:clamp(2.2rem,1.2rem + 3.6vw,3.8rem);line-height:1.05;letter-spacing:-.04em;font-weight:800;text-wrap:balance;max-width:14ch;margin:0}
 .lp h1 em{font-style:normal;color:var(--ac)}
@@ -623,3 +620,49 @@ body.signedout .pubin{display:inline-flex!important}
 #s3w{display:flex;flex-direction:column;gap:12px}
 #s3w>*{flex:0 0 auto}
 .lp-sp{flex:0 0 auto;position:relative;z-index:3}
+/* the Droplab menu entry only shows for accounts with access */
+body:not(.droplab-ok) [data-p="droplab"]{display:none!important}
+.top .btn{white-space:nowrap;flex:none}
+/* phones: the top bar has to fit */
+@media(max-width:640px){
+  .top{gap:6px;padding:0 10px}
+  .top .wm{height:24px}
+  .top .iconbtn{flex:none;width:36px}
+  .top .acctbtn{flex:none;width:36px;padding:0;justify-content:center}
+  .acctbtn span:not(.dot){display:none}
+}
+
+/* ---------- tournament leaderboard ---------- */
+.lb-tools{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
+.lb-search{position:relative;flex:1;max-width:340px;min-width:200px}
+.lb-search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:16px;height:16px;stroke:var(--mut);fill:none;stroke-width:2;pointer-events:none}
+.lb-search input{margin:0;padding-left:36px;border-radius:99px;background:var(--sf2);border-color:var(--line)}
+.lb-pager{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:.82rem;font-variant-numeric:tabular-nums}
+.lb-pager button{width:34px;height:34px;min-height:0;padding:0;border-radius:99px;font-size:1.05rem}
+.lb-table th:first-child,.lb-table td:first-child{width:64px}
+.lb-table th.n,.lb-table td.n{width:86px}
+.lb-table .rk{display:inline-grid;place-items:center;min-width:30px;height:26px;padding:0 7px;border-radius:8px;background:var(--sf2);color:var(--tx2);font-weight:700;font-size:.8rem;font-variant-numeric:tabular-nums}
+.lb-table .rk.r1{background:var(--ac);color:var(--ac-tx)}
+.lb-table .rk.r2,.lb-table .rk.r3{background:var(--ac-soft);color:var(--tx)}
+.lb-team div{display:flex;flex-wrap:wrap;gap:2px 18px;font-weight:600}
+.lb-team a{color:var(--tx)}.lb-team a:hover{color:var(--ac)}
+.lb-table td.lb-p{font-weight:700;font-size:1rem}
+.lb-table td.lb-w{font-weight:700;color:var(--zone)}
+.lb-table tr.me td{background:var(--ac-soft)}
+.lb-table tr.lb-cut td{padding:6px 10px;border-bottom:0;background:none}
+.lb-cut span{display:flex;align-items:center;gap:10px;color:var(--zone);font-size:.76rem;font-weight:700;text-align:center}
+.lb-cut span::before,.lb-cut span::after{content:"";flex:1;border-top:2px dashed color-mix(in srgb,var(--zone) 60%,transparent)}
+.lb-empty{margin:0;padding:36px 12px;text-align:center;color:var(--mut)}
+#lbk .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+#lbk .kpi{padding:16px 18px;margin:0;border-radius:20px}   /* "hero" is also the landing banner's class: keep tiles alike */
+#lbk .kpi .v{font-size:2rem;margin:6px 0 10px}
+#lbk .kpi .d{line-height:1.4;overflow-wrap:anywhere}
+@media(max-width:900px){#lbk .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#lbk .kpi{padding:12px 14px}}
+@media(max-width:640px){
+  .card.lb{padding:16px 12px}
+  .lb-table .lb-g{display:none}
+  .lb-table th,.lb-table td{padding:8px 4px}
+  .lb-table th:first-child,.lb-table td:first-child{width:42px}
+  .lb-table th.n,.lb-table td.n{width:42px}
+  .lb-team div{flex-direction:column;gap:0;font-size:.84rem;overflow-wrap:anywhere}
+}

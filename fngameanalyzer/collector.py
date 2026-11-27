@@ -3,7 +3,7 @@ import time
 import re
 from concurrent.futures import ThreadPoolExecutor
 
-from . import auth, classify, config, storage
+from . import auth, classify, config, rules, storage
 from .epic_api import Epic
 
 SYNC_ERRORS = []
@@ -20,8 +20,13 @@ ACTIVE_TAIL = config.FINALIZE_AFTER + 5 * 60   # last games finish, the final bo
 _IDLE_UNTIL = 0.0       # in process memory: a cold start simply checks once
 
 
+# collected even without reward data: skin cups, and evaluation cups (their round 2 pays nothing and advances nobody)
+ALWAYS = ("SKINCUP", "WORKSHOP")
+BACKFILL_SCAN = 30     # ended windows looked at per pass, so ones that are never collected cannot block the queue
+
+
 def prized(w):
-    if w.get("family") == "SKINCUP":   # skin cups are always collected, even if Epic's reward data is missing
+    if w.get("family") in ALWAYS:
         return True
     m = w.get("meta") or {}
     return bool(classify.goal_of(m) or m.get("advance"))
@@ -72,7 +77,9 @@ def _snap(e, w):
             ts = time.time()
             storage.save_snapshot(w["window_id"], lb, ts)
             if lb.get("players"):   # accounts behind every rank, aligned with this snapshot
-                storage.kv_set("board:" + w["window_id"], {"ts": ts, "players": lb["players"]})
+                elims, wins = rules.tally(lb["sessions"])
+                storage.kv_set("board:" + w["window_id"], {"ts": ts, "players": lb["players"], "points": lb["points"],
+                                                           "games": lb["games"], "elims": elims, "wins": wins, "entrants": lb["entrants"]})
             return ("snapshot", w["window_id"], len(lb["points"]))
     except Exception as ex:  # one bad window must not stop the others
         return ("error", w["window_id"], str(ex).split(" -> ")[-1][:200])
@@ -177,9 +184,8 @@ def poll_once(e, budget=12.0):
                 done.append(("error", w["window_id"], str(ex).split(" -> ")[-1][:200]))
     # the final board is stored only once every in-flight game has had time to finish;
     # older windows we never saw are backfilled newest first
-    for w in storage.ended_unfinished(now, config.FINALIZE_AFTER, BACKFILL_PER_POLL):
-        if not prized(w):
-            continue
+    queue = [w for w in storage.ended_unfinished(now, config.FINALIZE_AFTER, BACKFILL_SCAN) if prized(w)]
+    for w in queue[:BACKFILL_PER_POLL]:
         if time.time() - t0 > budget:
             break
         done.append(_final(e, w))
@@ -309,6 +315,11 @@ def run_tick(duration=50, interval=30, force_sync=False):
         n = store_predictions(max(left - 4, 0)) if left > 6 else 0
         if n:
             log.append(("predictions", "", n))
+        if duration + 8 - (time.time() - t0) > 4:
+            from . import alerts
+            na = alerts.run(3)
+            if na:
+                log.append(("alerts", "", na))
         rem = duration + 8 - (time.time() - t0)
         if rem > 5:
             nb = backfill_prestart(rem - 4)

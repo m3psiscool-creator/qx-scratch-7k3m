@@ -1,0 +1,395 @@
+// Droplab page: the version lock, the interactive map and its overlays. The flight model is in planner.js.
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const MAX_ZOOM = 24;
+  const MAX_AGE_DAYS = 30;   // data older than this is not trusted even if the version still matches
+  const COLORS = { dive: '#a78bfa', opening: '#38bdf8', glide: '#38bdf8', cut: '#f59e0b', reopening: '#34d399', final: '#34d399' };
+  const PHASES = { dive: 'Skydive', opening: 'Glider opening', glide: 'Gliding', cut: 'Cut', reopening: 'Glider reopening', final: 'Final glide' };
+  const BUS = '#2f8cff';
+  let meta, surface, base, hd;
+  let gameMap = null;      // the in-game map picture, loaded the first time it is asked for
+  let picture = 'detailed';
+  try { if (localStorage.getItem('droplab.map') === 'game') picture = 'game'; } catch (e) { /* storage blocked: start detailed */ }
+  let target = null, bus = [], flights = [];   // flights holds the one drop for this target and bus route
+  let hover = null;    // mouse position over the map, in screen pixels
+  let scrub = null;    // distance along the flight that is being inspected
+  const view = { x: 0, y: 0, z: 1 };   // map fraction at the top-left corner of the screen, and zoom
+
+  function closed(reason) {
+    $('app').hidden = true; $('closed').hidden = false; $('why').textContent = reason; $('status').textContent = 'Closed';
+  }
+  const load = async (src) => { const i = new Image(); i.src = src; await i.decode(); return i; };
+
+  // Fails closed: without a confirmed live version that this data was measured on, nothing is shown.
+  async function start() {
+    let live;
+    try {
+      meta = await (await fetch('data/meta.json', { cache: 'no-store' })).json();
+      const r = await fetch('https://fortnite-api.com/v2/aes', { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+      live = /Release-(\d+\.\d+)/.exec((await r.json()).data.build)[1];
+    } catch (e) { return closed('The live game version could not be checked. Try again in a few minutes.'); }
+    if (!meta.builds.includes(live)) return closed(`Fortnite is on version ${live}. The map data here was measured on ${meta.builds.join(' and ')}.`);
+    const age = (Date.now() - Date.parse(meta.measured)) / 864e5;
+    if (!(age <= MAX_AGE_DAYS)) return closed(`The map data was measured on ${meta.measured} and has not been re-checked since.`);
+    try {
+      const res = await fetch(`data/surface.bin?v=${meta.measured}`);
+      if (!res.ok) throw new Error(res.status);
+      surface = Droplab.makeSurface(await res.arrayBuffer(), meta);
+      hd = await (await fetch('data/hd/hd.json', { cache: 'no-cache' })).json();
+      base = await load(`data/hd/base.jpg?v=${hd.v}`);
+    } catch (e) { return closed('The map data could not be loaded. Reload the page.'); }
+    $('status').textContent = `Battle Royale · version ${live} · data measured ${meta.measured}`;
+    $('app').hidden = false;
+    hint(); render(); resize(); home(); showPicture(picture);
+  }
+
+  // ---- screen and map coordinates ----
+  const cv = $('map'), ctx = cv.getContext('2d');
+  let W = 1, H = 1;
+  // the part of the screen that the panel does not cover
+  function free() {
+    const p = $('panel'), side = p.offsetWidth < W * 0.7;
+    return side ? { w: W - p.offsetWidth - 24, h: H } : { w: W, h: H - p.offsetHeight };
+  }
+  let fit = 1;   // pixels the whole map takes at zoom 1
+  const K = () => fit * view.z;
+  const frac = (p) => ({ x: (p.x - meta.view.x0) / meta.view.size, y: (p.y - meta.view.y0) / meta.view.size });
+  const toScreen = (p) => { const f = frac(p); return { x: (f.x - view.x) * K(), y: (f.y - view.y) * K() }; };
+  const toWorld = (sx, sy) => ({ x: meta.view.x0 + (sx / K() + view.x) * meta.view.size, y: meta.view.y0 + (sy / K() + view.y) * meta.view.size });
+  const inMap = (p) => { const f = frac(p); return f.x >= 0 && f.y >= 0 && f.x <= 1 && f.y <= 1; };
+  function clampView() {   // the middle of the visible area always stays on the map
+    const a = free(), k = K(), cx = Math.max(0, Math.min(1, view.x + a.w / 2 / k)), cy = Math.max(0, Math.min(1, view.y + a.h / 2 / k));
+    view.x = cx - a.w / 2 / k; view.y = cy - a.h / 2 / k;
+  }
+  function centre(fx, fy, z) { view.z = Math.max(1, Math.min(MAX_ZOOM, z)); const a = free(); view.x = fx - a.w / 2 / K(); view.y = fy - a.h / 2 / K(); clampView(); draw(); }
+  const home = () => centre(0.5, 0.5, 1);
+  function zoomAt(f, sx, sy) {
+    const wx = view.x + sx / K(), wy = view.y + sy / K();
+    view.z = Math.max(1, Math.min(MAX_ZOOM, view.z * f)); view.x = wx - sx / K(); view.y = wy - sy / K(); clampView(); draw();
+  }
+  function resize() {
+    const d = window.devicePixelRatio || 1;
+    W = cv.clientWidth; H = cv.clientHeight; cv.width = Math.round(W * d); cv.height = Math.round(H * d); ctx.setTransform(d, 0, 0, d, 0, 0);
+    const a = free(); fit = Math.max(200, Math.min(a.w, a.h));
+    clampView(); draw(); drawProfile();
+  }
+
+  // ---- map pictures: an overview plus sharper tiles for whatever the screen needs ----
+  const cache = new Map();   // tile address -> image, least recently used first
+  const KEEP = 160;
+  let queued = false;
+  const draw = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; paint(); }); } };
+  function tile(src) {
+    let t = cache.get(src);
+    if (t) cache.delete(src);
+    else { t = new Image(); t.onload = draw; t.src = src; }
+    cache.set(src, t);
+    return t;
+  }
+  function paintMap() {
+    const k = K(), left = -view.x * k, top = -view.y * k;
+    ctx.fillStyle = hd.sea; ctx.fillRect(0, 0, W, H);
+    ctx.imageSmoothingQuality = 'high';
+    // the in-game picture while it is selected and ready, otherwise the detailed one
+    if (picture === 'game' && gameMap) ctx.drawImage(gameMap, left, top, k, k);
+    else { ctx.drawImage(base, left, top, k, k); paintTiles(k, left, top); }
+    // the map's edge melts into the open sea around it
+    const soft = k * 0.07, edge = (x, y, w, h, x0, y0, x1, y1) => {
+      const g = ctx.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, hd.sea); g.addColorStop(1, hd.sea + '00'); ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+    };
+    edge(left - 1, top, soft, k, left, 0, left + soft, 0); edge(left + k - soft + 1, top, soft, k, left + k, 0, left + k - soft, 0);
+    edge(left, top - 1, k, soft, 0, top, 0, top + soft); edge(left, top + k - soft + 1, k, soft, 0, top + k, 0, top + k - soft);
+  }
+  function paintTiles(k, left, top) {
+    const need = k * (window.devicePixelRatio || 1);
+    if (need <= hd.base * 1.1) return;
+    const count = hd.levels.find((n) => n * hd.tile >= need * 0.85) || hd.levels[hd.levels.length - 1];
+    const each = k / count;
+    const range = (start, length) => [Math.max(0, Math.floor(start * count)), Math.min(count - 1, Math.floor((start + length / k) * count))];
+    const [x0, x1] = range(view.x, W), [y0, y1] = range(view.y, H);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const t = tile(`data/hd/${count}/${x}_${y}.webp?v=${hd.v}`);
+      // a hair larger than the square, so no seams show between neighbours
+      if (t.complete && t.naturalWidth) ctx.drawImage(t, left + x * each, top + y * each, each + 0.6, each + 0.6);
+    }
+    while (cache.size > KEEP) cache.delete(cache.keys().next().value);
+  }
+
+  // ---- which map picture ----
+  async function showPicture(name) {
+    picture = name;
+    try { localStorage.setItem('droplab.map', name); } catch (e) { /* not remembered */ }
+    $('v-detail').setAttribute('aria-pressed', name === 'detailed'); $('v-game').setAttribute('aria-pressed', name === 'game');
+    draw();
+    if (name !== 'game' || gameMap) return;
+    try { gameMap = await load(`data/map.jpg?v=${meta.measured}`); draw(); }
+    catch (e) { showPicture('detailed'); $('hint').textContent = 'The in-game map could not be loaded.'; }
+  }
+  $('v-detail').onclick = () => showPicture('detailed');
+  $('v-game').onclick = () => showPicture('game');
+
+  // ---- angles ----
+  const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  // the in-game compass: the map is north up, so north is up the screen, east is right
+  const heading = (a, b) => (Math.round(Math.atan2(b.x - a.x, a.y - b.y) * 180 / Math.PI) + 360) % 360;
+  const facing = (h) => DIRS[Math.round(h / 45) % 8];
+  const below = (height, across) => Math.round(Math.atan2(Math.max(0, height), Math.max(0, across)) * 180 / Math.PI);
+  const m = (v) => `${Math.round(v / 100)} m`;
+
+  // ---- drawing ----
+  function pill(x, y, text, edge) {
+    ctx.font = '600 12px system-ui'; const w = ctx.measureText(text).width + 14;
+    const left = Math.max(4, Math.min(W - w - 4, x));
+    ctx.beginPath(); ctx.roundRect(left, y - 11, w, 22, 6); ctx.fillStyle = 'rgba(12,11,20,.9)'; ctx.fill();
+    if (edge) { ctx.lineWidth = 1.5; ctx.strokeStyle = edge; ctx.stroke(); }
+    ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(text, left + 7, y + 1);
+  }
+  function dot(p, color, r, label, up) {
+    const q = toScreen(p);
+    ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, 7); ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#0c0b14'; ctx.stroke();
+    if (label) pill(q.x + r + 5, q.y + (up || 0), label, color);
+  }
+  function stroke(p, q, color, width, dash) {
+    ctx.beginPath(); ctx.setLineDash(dash || []); ctx.lineCap = 'round'; ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = 'butt';
+  }
+  const line = (a, b, color, width) => stroke(toScreen(a), toScreen(b), color, width);
+  function arrows(p, q, gap, size) {   // white chevrons along a line, pointing from p to q
+    const dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy);
+    if (L < 20) return;
+    const angle = Math.atan2(dy, dx);
+    const seen = (v, max) => v > -20 && v < max + 20;
+    for (let s = gap * 0.6; s < L - 6; s += gap) {
+      const x = p.x + dx * s / L, y = p.y + dy * s / L;
+      if (!seen(x, W) || !seen(y, H)) continue;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
+      ctx.beginPath(); ctx.moveTo(-size * 0.55, -size * 0.75); ctx.lineTo(size * 0.45, 0); ctx.lineTo(-size * 0.55, size * 0.75);
+      ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.restore();
+    }
+  }
+  function busLine(p, q) { stroke(p, q, 'rgba(8,20,45,.6)', 9); stroke(p, q, BUS, 6); arrows(p, q, 26, 4.5); }
+  const along = (f, s) => ({ x: f.from.x + (f.to.x - f.from.x) * (f.D ? s / f.D : 0), y: f.from.y + (f.to.y - f.from.y) * (f.D ? s / f.D : 0) });
+  // height, phase and view of the target at a distance along a flight
+  function at(f, s) {
+    const step = f.path.find((p) => p.s >= s) || f.path[f.path.length - 1], p = along(f, s);
+    const above = step.z - surface(p.x, p.y), left = f.D - s;
+    return { p, s, z: step.z, phase: step.phase, above, left, look: below(step.z - surface(f.to.x, f.to.y), left) };
+  }
+
+  function compass(h) {   // a compass strip like the game's, centred on the heading to hold
+    const a = free(), width = Math.min(420, a.w - 24), cx = a.w / 2, px = width / 120;
+    const y = 14;
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(cx - width / 2, y, width, 40, 10); ctx.fillStyle = 'rgba(12,11,20,.82)'; ctx.fill(); ctx.clip();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let d = Math.ceil((h - 60) / 5) * 5; d <= h + 60; d += 5) {
+      const x = cx + (d - h) * px, v = (d + 360) % 360;
+      ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(x - 0.5, y + 4, 1, v % 15 ? 4 : 8);
+      if (v % 15) continue;
+      const name = v % 45 ? String(v) : DIRS[v / 45];
+      ctx.font = v % 45 ? '11px system-ui' : '700 13px system-ui'; ctx.fillStyle = v % 45 ? '#a7a3bf' : '#fff'; ctx.fillText(name, x, y + 25);
+    }
+    ctx.restore();
+    ctx.beginPath(); ctx.moveTo(cx - 6, y - 4); ctx.lineTo(cx + 6, y - 4); ctx.lineTo(cx, y + 6); ctx.closePath(); ctx.fillStyle = '#ef4444'; ctx.fill();
+    ctx.textAlign = 'left'; ctx.font = '600 12px system-ui'; pill(cx - (ctx.measureText(`${h}°`).width + 14) / 2, y + 54, `${h}°`, '#ef4444');
+  }
+
+  function paint() {
+    if (!base) return;
+    paintMap();
+    const f = flights[0];
+    if (bus.length === 2) busLine(toScreen(bus[0]), toScreen(bus[1]));
+    else if (bus.length === 1 && hover) {
+      const p = toScreen(bus[0]), dx = hover.x - p.x, dy = hover.y - p.y, L = Math.hypot(dx, dy);
+      if (L > 4) {
+        const far = { x: hover.x + dx / L * (W + H), y: hover.y + dy / L * (W + H) };
+        stroke(hover, far, 'rgba(47,140,255,.75)', 4, [2, 12]);
+        busLine(p, hover);
+        pill(hover.x + 16, hover.y + 18, `Bus heading ${heading(bus[0], toWorld(hover.x, hover.y))}° · click to set`, BUS);
+      }
+    }
+    if (bus.length) { dot(bus[0], BUS, 9, 'Bus in', -16); if (bus[1]) dot(bus[1], BUS, 9, 'Bus out', -16); }
+    if (f) {
+      line(f.from, f.to, 'rgba(12,11,20,.8)', 8);   // one dark edge under all the coloured pieces
+      let prev = f.from;
+      for (let i = 0; i < f.path.length; i += 2) { const p = along(f, f.path[i].s); line(prev, p, COLORS[f.path[i].phase], 4); prev = p; }
+      line(prev, f.to, COLORS.final, 4);
+      dot(f.from, '#fff', 7, `Jump: ${heading(f.from, f.to)}° · ${f.angle}° down`, -16);
+      if (f.mark.deploy) dot(f.mark.deploy, COLORS.glide, 7, scrub === null ? 'Deploy' : '', 14);
+      if (f.mark.cut) { const a = toScreen(f.mark.cut), b = toScreen(f.mark.deploy || f.mark.cut); dot(f.mark.cut, COLORS.cut, 7, scrub !== null || Math.hypot(a.x - b.x, a.y - b.y) < 34 ? '' : 'Cut', -14); }
+    }
+    if (target) { const q = toScreen(target); ctx.beginPath(); ctx.arc(q.x, q.y, 11, 0, 7); ctx.lineWidth = 4; ctx.strokeStyle = '#0c0b14'; ctx.stroke(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke(); dot(target, '#ef4444', 4); }
+    if (f) compass(heading(f.from, f.to));
+    if (f && scrub !== null) {
+      const s = at(f, scrub), q = toScreen(s.p);
+      ctx.beginPath(); ctx.arc(q.x, q.y, 8, 0, 7); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
+      pill(q.x + 14, q.y + 26, `${PHASES[s.phase]} · ${m(s.above)} up · ${m(s.left)} to go · target ${s.look}° down`, COLORS[s.phase]);
+    }
+  }
+
+  // ---- side view ----
+  const PROFILE_H = 130;
+  function drawProfile() {
+    const c = $('profile'), f = flights[0];
+    c.hidden = !f; if (!f) return;
+    const d = window.devicePixelRatio || 1, w = c.clientWidth, h = PROFILE_H;
+    c.width = w * d; c.height = h * d;
+    const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
+    const D = Math.max(f.D, 100), top = Droplab.M.busZ;
+    const X = (s) => 12 + (s / D) * (w - 24), Y = (z) => h - 18 - (Math.max(0, z) / top) * (h - 34);
+    g.beginPath(); g.moveTo(X(0), h - 18);
+    for (let i = 0; i <= 120; i++) { const s = f.D * i / 120, p = along(f, s); g.lineTo(X(s), Y(surface(p.x, p.y))); }
+    g.lineTo(X(f.D), h - 18); g.closePath(); g.fillStyle = '#2f5d46'; g.fill();
+    let a = { s: 0, z: top };
+    g.lineWidth = 2.5;
+    for (const p of f.path) { g.beginPath(); g.moveTo(X(a.s), Y(a.z)); g.lineTo(X(p.s), Y(p.z)); g.strokeStyle = COLORS[p.phase] || '#fff'; g.stroke(); a = p; }
+    if (scrub !== null) { const s = at(f, scrub); g.fillStyle = '#fff'; g.fillRect(X(s.s) - 0.5, 8, 1, h - 26); g.beginPath(); g.arc(X(s.s), Y(s.z), 4, 0, 7); g.fill(); }
+    g.fillStyle = '#a7a3bf'; g.font = '11px system-ui';
+    g.fillText(`${Math.round(top / 100)} m`, 12, 12); g.textAlign = 'right'; g.fillText(`${Math.round(f.D / 100)} m across`, w - 12, h - 5); g.textAlign = 'left';
+  }
+
+  // ---- panel ----
+  function diveName(f) { return f.fall >= 5990 ? 'Dive straight down' : f.fall > 4500 ? 'Steep dive' : f.fall > 4000 ? 'Full forward dive' : 'Flat dive'; }
+  function stats(f) {
+    const h = heading(f.from, f.to), see = below(Droplab.M.busZ - surface(f.to.x, f.to.y), f.D);
+    const card = (label, value, note) => `<div class="stat"><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`;
+    return `<div class="stats">
+      ${card('Look (compass)', `<i class="needle" style="transform:rotate(${h}deg)">↑</i>${h}°`, `${facing(h)} · hold this heading`)}
+      ${card('Dive angle', `${f.angle}°`, `below level · ${diveName(f).toLowerCase()}`)}
+      ${card('Target at jump', `${see}°`, 'below level, where it is')}
+      ${card('Time from “Bus in”', `${f.total.toFixed(1)} s`, `${m(f.D)} across`)}
+    </div>`;
+  }
+  // the drop as a flight table: one row per moment, the same three numbers in the same columns
+  function steps(f) {
+    const k = f.mark, rows = [], ground = surface(f.to.x, f.to.y);
+    const row = (c, key, name, note, out, up, z) => rows.push(
+      `<tr data-step="${key}" style="--c:${c}"><th scope="row"><button>${name}</button><small>${note}</small></th>` +
+      `<td>${Math.round(out / 100)}</td><td>${Math.round(up / 100)}</td><td>${below(z - ground, out)}°</td></tr>`);
+    const jumpUp = Droplab.M.busZ - surface(f.from.x, f.from.y);
+    row('#fff', 'from', 'Jump', `${f.busTime.toFixed(1)} s after “Bus in”`, f.D, jumpUp, Droplab.M.busZ);
+    if (k.deploy) row(COLORS.glide, 'deploy', 'Glider', f.openAt && f.openAt > Droplab.M.autoOpen ? 'open it yourself' : 'opens by itself', k.deploy.left, k.deploy.above, k.deploy.z);
+    if (k.cut) { const wait = k.cut.t - k.open.t; row(COLORS.cut, 'cut', 'Cut', wait < 0.2 ? 'as soon as it is open' : `after ${wait.toFixed(1)} s of gliding`, k.cut.left, k.cut.above, k.cut.z); }
+    if (k.redeploy) row(COLORS.final, 'redeploy', 'Reopen', 'happens by itself', k.redeploy.left, k.redeploy.above, k.redeploy.z);
+    return `<table class="plan"><thead><tr><th scope="col">When</th><th scope="col">Out<i>m</i></th><th scope="col">Height<i>m</i></th><th scope="col">Target<i>down</i></th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+  }
+  function render() {
+    const f = flights[0];
+    let html = '';
+    if (f) {
+      html = stats(f) + steps(f);
+      if (surface(target.x, target.y) <= 0) html += '<p class="warn">The target is in the water.</p>';
+    } else if (target && bus.length === 2) html = '<p class="warn">That target cannot be reached from this bus route.</p>';
+    $('result').innerHTML = html;
+    $('extra').hidden = !f;
+    drawProfile(); draw();
+  }
+  function hint() {
+    $('redo').hidden = !bus.length; $('clear').hidden = !target;
+    $('hint').textContent = !target ? '1 of 3: click where you want to land.'
+      : bus.length === 0 ? '2 of 3: click where the bus route starts (the first place you can jump).'
+        : bus.length === 1 ? '3 of 3: follow the blue line and click where the route ends. Esc cancels.'
+          : 'Drag the target or either end of the bus line to adjust.';
+  }
+  function solve() {
+    flights = []; scrub = null;
+    if (target && bus.length === 2) { const f = Droplab.withBus(surface, bus[0], bus[1], target); if (f) flights = [f]; }
+    hint(); render();
+  }
+
+  // the order: where to land, then the two ends of the bus route; after that a click moves the target
+  function tap(sx, sy) {
+    const p = toWorld(sx, sy);
+    if (!inMap(p)) return;
+    if (target && bus.length < 2) {
+      if (bus.length === 1 && Math.hypot(p.x - bus[0].x, p.y - bus[0].y) < 5000) return;
+      bus.push(p);
+    } else target = p;
+    solve();
+  }
+
+  // ---- pointer: drag a marker, drag the map, pinch or wheel to zoom, click to choose ----
+  const pointers = new Map(); let moved = 0, pinch = 0, drag = null, dragQueued = false;
+  const local = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  function handleAt(p, reach) {
+    const list = [];
+    if (target) list.push({ get: () => target, set: (v) => { target = v; } });
+    if (bus.length === 2) for (const i of [0, 1]) list.push({ get: () => bus[i], set: (v) => { if (Math.hypot(v.x - bus[1 - i].x, v.y - bus[1 - i].y) >= 5000) bus[i] = v; } });
+    return list.find((h) => { const q = toScreen(h.get()); return Math.hypot(q.x - p.x, q.y - p.y) <= reach; }) || null;
+  }
+  // distance along the flight under the pointer, if the pointer is on its line
+  function onFlight(p) {
+    const f = flights[0];
+    if (!f || !f.D) return null;
+    const a = toScreen(f.from), b = toScreen(f.to), dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+    if (!L2) return null;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L2));
+    return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y) < 12 ? t * f.D : null;
+  }
+  function inspect(s) { if (s !== scrub) { scrub = s; drawProfile(); } }
+  const reachOf = (e) => (e.pointerType === 'mouse' ? 14 : 24);
+  cv.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    cv.setPointerCapture(e.pointerId); const p = local(e); pointers.set(e.pointerId, p);
+    if (pointers.size === 1) { moved = 0; drag = handleAt(p, reachOf(e)); } else { moved = 99; pinch = 0; drag = null; }
+  });
+  cv.addEventListener('pointermove', (e) => {
+    const p = local(e), old = pointers.get(e.pointerId);
+    if (!old) {
+      if (e.pointerType !== 'mouse') return;
+      hover = p; inspect(onFlight(p));
+      cv.style.cursor = handleAt(p, 14) ? 'grab' : 'crosshair';
+      return draw();
+    }
+    pointers.set(e.pointerId, p);
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch) zoomAt(d / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2);
+      pinch = d; return;
+    }
+    hover = p; moved += Math.abs(p.x - old.x) + Math.abs(p.y - old.y);
+    if (moved <= 6) return;
+    if (drag) {
+      cv.style.cursor = 'grabbing';
+      const w = toWorld(p.x, p.y); if (inMap(w)) drag.set(w);
+      if (!dragQueued) { dragQueued = true; requestAnimationFrame(() => { dragQueued = false; solve(); }); }
+    } else { view.x -= (p.x - old.x) / K(); view.y -= (p.y - old.y) / K(); clampView(); draw(); }
+  });
+  cv.addEventListener('pointerup', (e) => {
+    const had = pointers.delete(e.pointerId);
+    if (had && !pointers.size) { if (moved <= 6) { const p = local(e); tap(p.x, p.y); } drag = null; }
+    if (e.pointerType !== 'mouse') hover = null;
+  });
+  cv.addEventListener('pointercancel', (e) => { pointers.delete(e.pointerId); drag = null; });
+  cv.addEventListener('pointerleave', () => { if (!pointers.size) { hover = null; inspect(null); draw(); } });
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); const p = local(e); zoomAt(e.deltaY < 0 ? 1.2 : 1 / 1.2, p.x, p.y); }, { passive: false });
+  const middle = () => { const a = free(); return [a.w / 2, a.h / 2]; };
+  $('zin').onclick = () => zoomAt(1.5, ...middle());
+  $('zout').onclick = () => zoomAt(1 / 1.5, ...middle());
+  $('zfit').onclick = home;
+
+  // side view: move along it to see that moment on the map
+  const profile = $('profile');
+  const scrubFrom = (e) => {
+    const f = flights[0]; if (!f) return;
+    const r = profile.getBoundingClientRect();
+    inspect(Math.max(0, Math.min(1, (e.clientX - r.left - 12) / (r.width - 24))) * f.D); draw();
+  };
+  profile.addEventListener('pointerdown', scrubFrom);
+  profile.addEventListener('pointermove', scrubFrom);
+  profile.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { inspect(null); draw(); } });
+
+  // a step in the list shows its place on the map
+  $('result').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-step]'), f = flights[0]; if (!b || !f) return;
+    const key = b.dataset.step, mark = f.mark[key];
+    scrub = mark ? mark.s : key === 'dive' && f.mark.deploy ? f.mark.deploy.s / 2 : 0;
+    const p = frac(along(f, scrub)); centre(p.x, p.y, Math.max(view.z, 6)); drawProfile();
+  });
+
+  $('redo').onclick = () => { bus = []; solve(); };
+  $('clear').onclick = () => { target = null; bus = []; solve(); };
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bus.length === 1) { bus = []; solve(); } });
+  // the panel changes height with its content, which moves the free part of a phone screen
+  window.addEventListener('resize', () => { if (!$('app').hidden) resize(); });
+  start();
+})();

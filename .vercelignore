@@ -1,0 +1,9 @@
+tools/
+droplab/
+worker/
+parser/
+.git/
+.agents/
+tests/
+docs/
+*.replay

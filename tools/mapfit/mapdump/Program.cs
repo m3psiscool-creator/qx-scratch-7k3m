@@ -27,13 +27,5 @@ if (args.Length > 4 && args[4].StartsWith("json:"))
 }
 else if (args.Length > 4)
 {
-    foreach (var spec in args[4].Split(','))
-    {
-        var o = provider.LoadPackageObject<CUE4Parse.UE4.Assets.Exports.Texture.UTexture2D>(spec + "." + spec.Substring(spec.LastIndexOf('/') + 1));
-        var bmp = CUE4Parse_Conversion.Textures.TextureDecoder.Decode(o, CUE4Parse.UE4.Assets.Exports.Texture.ETexturePlatform.DesktopMobile);
-        var bytes = CUE4Parse_Conversion.Textures.TextureEncoder.Encode(bmp, CUE4Parse_Conversion.Options.ETextureFormat.Png, false, out var ext, 100);
-        var name = Path.Combine(args[5], spec.Substring(spec.LastIndexOf('/') + 1) + ".png");
-        File.WriteAllBytes(name, bytes);
-        Console.WriteLine(name + " " + bmp.Width + "x" + bmp.Height);
-    }
+    Console.WriteLine("texture export not available in this build of the tool");
 }

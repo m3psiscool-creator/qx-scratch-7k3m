@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Droplab</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><a class="back" href="https://fncslab.com">← FNCS Lab</a><h1>Drop<b>lab</b></h1></div>
+  <div id="status" class="status">Checking the game version…</div>
+</header>
+
+<section id="closed" hidden>
+  <h2>Droplab is closed</h2>
+  <p id="why"></p>
+  <p class="dim">It only opens when it has measured map data for the game version that is live now.</p>
+</section>
+
+<main id="app" hidden>
+  <canvas id="map" aria-label="Map. Click to choose where to land."></canvas>
+  <div class="layers" role="group" aria-label="Map picture">
+    <button id="v-detail" title="Our sharp picture, built from the game's files">Detailed</button>
+    <button id="v-game" title="The map exactly as the game shows it">In-game</button>
+  </div>
+  <div class="zoom">
+    <button id="zin" title="Zoom in">+</button>
+    <button id="zout" title="Zoom out">−</button>
+    <button id="zfit" title="Whole map">⤢</button>
+  </div>
+  <aside id="panel">
+    <div class="top"><p id="hint" class="hint"></p><div class="actions"><button id="redo" hidden>Redraw bus</button><button id="clear" hidden>Start over</button></div></div>
+    <div id="result"></div>
+    <div id="extra" hidden>
+      <p class="label">Side view: move along it to follow the drop on the map</p>
+      <canvas id="profile" aria-label="Side view of the flight"></canvas>
+      <ul class="legend">
+        <li><i style="background:#a78bfa"></i>Skydive</li>
+        <li><i style="background:#38bdf8"></i>Glider (deploy)</li>
+        <li><i style="background:#f59e0b"></i>Cut</li>
+        <li><i style="background:#34d399"></i>Final glide</li>
+      </ul>
+    </div>
+    <p class="credit">Map picture and terrain: Epic Games. Droplab is not affiliated with or endorsed by Epic Games.</p>
+  </aside>
+</main>
+
+<script src="planner.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

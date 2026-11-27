@@ -10,7 +10,11 @@ function applySessionUi() {
   document.body.classList.toggle("signedout", out);
   const so = $("#signout"); if (so) so.hidden = out;
 }
-function setSession(r) { SESSION = { token: r.token, user: r.user }; store.set("sess", SESSION); applySessionUi(); location.hash = "#/"; route(); }
+function setSession(r) {
+  SESSION = { token: r.token, user: r.user }; store.set("sess", SESSION); applySessionUi();
+  const next = sessionStorage.getItem("after") || "#/"; sessionStorage.removeItem("after");
+  if ((location.hash || "#/") === next) route(); else location.hash = next;   // changing the address runs the router itself
+}
 function signOut() { SESSION = null; store.set("sess", null); applySessionUi(); location.hash = "#/"; route(); }
 // a session the server no longer accepts (changed secret, expired) is dropped
 async function checkSession() {
@@ -42,8 +46,8 @@ async function googleSlots() {
 // ---------------------------------------------------------------- the signed-out page
 function landing() {
   destroyCharts(); document.title = "FNCS Lab";
-  const FEAT = [["target", "Strategy plan", "Points to aim for, checkpoints for each game, finisher profiles and a safety margin."], ["map", "Dropspots", "Landing heatmaps and which drops qualified, for every map."], ["pin", "Chest map", "Every chest and container with how often it was opened early."], ["route", "Rotations", "Pick a tournament and a player, then replay each game's drop and rotations."], ["layers", "Contest rate", "How often two or more teams landed in the same place, for any area you draw."], ["gauge", "Accuracy log", "Every prediction scored against the real cutoff, so you know how far to trust it."]];
-  const STRIP = ["Cutoff predictions", "Contest rate", "Landing heatmaps", "Chest map", "Rotations", "Storm circles", "Finisher profiles", "Safety margin", "Games that fit", "Accuracy log", "Live leaderboards", "FNCS · Cash Cups · Skin Cups"];
+  const FEAT = [["target", "Strategy plan", "Points to aim for, checkpoints for each game, finisher profiles and a safety margin."], ["map", "Dropspots", "Landing heatmaps and which drops qualified, for every map."], ["pin", "Chest positions", "Chests marked in Dropspots, with how often each is opened early."], ["route", "Rotations", "Pick a tournament and a player, then replay each game's drop and rotations."], ["layers", "Contest rate", "How often two or more teams landed in the same place, for any area you draw."], ["gauge", "Accuracy log", "Every prediction scored against the real cutoff, so you know how far to trust it."]];
+  const STRIP = ["Cutoff predictions", "Contest rate", "Landing heatmaps", "Chest positions", "Rotations", "Storm circles", "Finisher profiles", "Safety margin", "Games that fit", "Accuracy log", "Live leaderboards", "FNCS · Cash Cups · Skin Cups"];
   const VS = [["Picking a drop", "Landing where you always land", "Heatmaps of where qualifying teams landed, and how contested each spot was"], ["Knowing the cutoff", "Guessing from last week", "A live Low / Likely / Safe range for your rank"], ["Pacing a window", "Playing until you are tired", "Points to aim for after every game and how many games still fit"], ["Reviewing", "Remembering how it felt", "Drops and rotations replayed from the real match"], ["Trusting the numbers", "Hoping", "Every prediction scored against the real result"]];
   app.innerHTML = `<div class="lp">
   <section class="lp-hero">
@@ -60,6 +64,12 @@ function landing() {
       <div class="small">Goal: Top 500 · 62% of the window played · example numbers</div>
       <div class="lp-est"><div><span>Low</span><b>480</b></div><div class="mid"><span>MOST LIKELY</span><b>520</b></div><div><span>Safe</span><b>560</b></div></div>
     </div>
+  </section>
+
+  <section class="lp-video" aria-label="FNCS Lab announcement video">
+    <video controls playsinline preload="none" poster="/media/fncs-lab-announcement.jpg" width="1920" height="1080">
+      <source src="/media/fncs-lab-announcement.mp4" type="video/mp4">
+    </video>
   </section>
 
   <div class="lp-strip" aria-hidden="true"><div class="lp-track">${[...STRIP, ...STRIP].map(t => `<span>${t}</span>`).join("")}</div></div>

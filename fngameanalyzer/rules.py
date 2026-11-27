@@ -38,6 +38,12 @@ def session_stats(session):
     return dict(zip(STATS, session))
 
 
+def tally(sessions):
+    """Per leaderboard entry, from its stored games [placement, team elims, win, ...]: (eliminations, victory royales)."""
+    return ([sum(g[1] for g in s if len(g) > 1) for s in sessions],
+            [sum(1 for g in s if len(g) > 2 and g[2]) for s in sessions])
+
+
 def describe(rules, match_cap=None):
     """Short human-readable summary."""
     parts = []

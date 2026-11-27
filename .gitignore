@@ -8,7 +8,17 @@ auth.json
 .env*
 
 # replay worker build output
+# Droplab's map data is behind a sign-in: never in this public repository
+droplab/data/
+
+tools/mapfit/terrain/bin/
+tools/mapfit/terrain/obj/
+
 worker/landings/out/
 worker/landings/bin/
 worker/landings/obj/
 parser/
+
+tools/mapfit/cue4/
+tools/mapfit/mapdump/bin/
+tools/mapfit/mapdump/obj/

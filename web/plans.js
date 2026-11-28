@@ -4,6 +4,7 @@
 let PLAN = { paywall: false }, PLAN_AT = 0, PLAN_FOR = "";
 async function loadPlan(force) {
   const t = sessionOk() ? SESSION.token : "";
+  if (t) await claimInvite();
   if (force || t !== PLAN_FOR || Date.now() - PLAN_AT > 60000) {
     const d = t ? await j("/api/plan").catch(() => null) : null;
     PLAN = d && !d.error ? d : { paywall: false }; PLAN_FOR = t; PLAN_AT = d && !d.error ? Date.now() : 0;
@@ -14,6 +15,55 @@ const isPro = () => !PLAN.paywall || !!PLAN.pro;
 const isOpen = (kind, id) => isPro() || (PLAN[kind] || []).includes(id);
 const money = cents => "$" + (cents % 100 ? (cents / 100).toFixed(2) : cents / 100);
 const post = (url, body) => j(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) }).catch(() => ({ error: "Could not reach the site." }));
+
+// someone opened an invite link (/?ref=code): keep the code until they are signed in, then hand it to the server once
+(() => {
+  const q = new URLSearchParams(location.search), code = q.get("ref");
+  if (!code) return;
+  if (/^[a-z0-9]{4,16}$/i.test(code)) store.set("ref", code);
+  q.delete("ref");
+  history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
+})();
+let CLAIMING = null;
+function claimInvite() {
+  const code = store.get("ref", "");
+  if (!code) return null;
+  return CLAIMING || (CLAIMING = post("/api/referral/claim", { code }).then(r => {
+    if (r.ok || (r.error && r.error !== "Could not reach the site.")) store.set("ref", "");
+    CLAIMING = null;
+  }));
+}
+
+// the Invite page: your link, the reward you picked and what it has earned
+async function invitePage() {
+  app.innerHTML = head("Invite friends", "Earn when a friend you invite pays for Pro.") + '<div id="invbox"><p class="mut">Loading…</p></div>';
+  const d = await j("/api/referral").catch(() => ({ error: "Could not reach the site." }));
+  const box = $("#invbox"); if (!box) return;
+  if (d.error) { box.innerHTML = `<p class="err">${esc(d.error)}</p>`; return; }
+  const link = location.origin + "/?ref=" + d.code;
+  const share = "I use FNCS Lab to see cutoff predictions. I earn a reward if you buy through my link: " + link;
+  const stat = (label, value) => `<div class="inv-stat"><span>${label}</span><b>${value}</b></div>`;
+  const choice = (id, title, text) => `<button type="button" class="inv-opt ${d.reward === id ? "on" : ""}" data-reward="${id}" aria-pressed="${d.reward === id}"><b>${title}</b><span>${text}</span></button>`;
+  const free = d.free.until ? `Free Pro runs until <b>${fmt(d.free.until)}</b>.` : d.free.saved_days ? `<b>${d.free.saved_days} free days</b> saved. They start when your monthly plan stops renewing.` : "";
+  box.innerHTML = `${d.paywall ? "" : '<p class="mut">Payments are not open yet, so nothing can be earned yet. Your link already works.</p>'}
+    <section class="inv-card"><h2>Your link</h2><div class="inv-link"><input id="invlink" readonly value="${esc(link)}" aria-label="Your invite link"><button id="invcopy">Copy link</button><button class="sec" id="invshare">Copy message</button></div>
+      <p class="small">Say that you earn from the link whenever you share it. It is required.</p></section>
+    <section class="inv-card"><h2>Your reward</h2><div class="inv-opts">
+      ${choice("month", "Free month", "30 days of Pro for each friend who pays.")}
+      ${choice("cash", Math.round(d.share * 100) + "% cash", `${money(d.per_month)} for each monthly payment they make, ${money(d.per_life)} if they buy lifetime. Paid from ${money(d.minimum)}.`)}</div>
+      ${d.adult ? "" : '<label class="agree"><input type="checkbox" id="invadult"><span>For cash: I am 18 or older and agree to the referral rules in the <a href="#/terms">Terms</a>.</span></label>'}
+      ${d.lifetime && d.reward === "month" ? "<p class=\"small\">You already have Pro for life, so free months add nothing. Pick cash if you are 18 or older.</p>" : ""}
+      <p class="small">A change applies to friends who pay after it.</p><p class="small err" id="invmsg" role="alert"></p></section>
+    <section class="inv-card"><h2>Results</h2><div class="inv-stats">${stat("Friends who paid", d.friends)}${stat("Free months earned", d.months)}${stat("Waiting (" + d.hold_days + " days)", money(d.cash.waiting))}${stat("Ready", money(d.cash.ready))}${stat("Paid to you", money(d.cash.paid))}</div>
+      ${free ? `<p>${free}</p>` : ""}${d.cash.ready >= d.minimum ? "<p>Your balance is due. We send it through Stripe to the email on your account.</p>" : ""}</section>`;
+  const copy = (btn, text) => navigator.clipboard.writeText(text).then(() => { btn.textContent = "Copied"; }, () => { $("#invlink").select(); });
+  $("#invcopy").onclick = e => copy(e.target, link);
+  $("#invshare").onclick = e => copy(e.target, share);
+  $$("#invbox [data-reward]").forEach(b => b.onclick = async () => {
+    const r = await post("/api/referral/choice", { reward: b.dataset.reward, adult: !!($("#invadult") && $("#invadult").checked) });
+    if (r.ok) invitePage(); else $("#invmsg").textContent = r.error || "Could not save.";
+  });
+}
 
 // a blurred stand-in with the way to open it: "cutoff" and "rotation" cost a free use, "pro" needs Pro
 function lockBox(el, kind, id, what) {
@@ -86,7 +136,8 @@ async function plansPanel(arg) {
   await loadPlan(true);
   const box = $("#planbox"); if (!box) return;
   const open = signed && PLAN.paywall;
-  const have = !signed ? "" : PLAN.free_access ? "all" : PLAN.plan || (PLAN.pro ? "all" : "free");
+  const gift = signed && !PLAN.plan && !PLAN.free_access && (PLAN.free_time || {}).until;   // earned free time: buying stays possible
+  const have = !signed ? "" : PLAN.free_access ? "all" : PLAN.plan || (PLAN.pro && !gift ? "all" : "free");
   const buyable = id => open && id !== "free" && !["all", "life"].includes(have) && have !== id;
   const cta = id => {
     if (!signed) return "Sign in to start";
@@ -98,7 +149,7 @@ async function plansPanel(arg) {
   };
   const status = !signed ? "Start free. Upgrade when you want everything." : !PLAN.paywall ? "Payments are not open yet. Everything is unlocked for now, except Droplab, which is by invitation."
     : arg === "thanks" && !PLAN.pro ? "Thank you. Your payment is being confirmed; this page updates in a few seconds."
-    : PLAN.free_access ? "Your account has free access to everything." : have === "life" ? "You have Pro for life. Thank you."
+    : PLAN.free_access ? "Your account has free access to everything." : gift ? `Free Pro from invites until <b>${fmt(gift)}</b>.` : have === "life" ? "You have Pro for life. Thank you."
     : have === "month" ? `You have monthly Pro. ${PLAN.ending ? "It ends" : "Next renewal"} around <b>${fmt(PLAN.until - 86400)}</b>.`
     : `Free uses left: <b>${PLAN.left.cutoff}</b> tournament${PLAN.left.cutoff === 1 ? "" : "s"} and <b>${PLAN.left.rotation}</b> rotation match${PLAN.left.rotation === 1 ? "" : "es"}.`;
   const anyBuy = buyable("month") || buyable("life");
@@ -110,6 +161,7 @@ async function plansPanel(arg) {
     <p class="err pro-msg" id="pmsg" role="alert"></p>
     ${have === "month" && !PLAN.ending ? '<p class="pro-msg"><button class="sec" id="pcancel">Cancel renewal</button></p>' : ""}
     ${trialCard()}
+    ${signed ? '<p class="pro-msg"><a href="#/invite">Invite friends: earn a free month or 20% each time one pays</a></p>' : ""}
     <p class="pro-fine">Prices in US dollars; checkout may show your own currency and adds tax where it applies. Purchases are sold through Link, Stripe's checkout service, which is the seller of record. FNCS Lab gives no refunds, except where the law requires one. Free uses are one set per person, network and browser.</p>`;
   $$("#planbox [data-plan]").forEach(b => b.onclick = () => {
     const id = b.dataset.plan, msg = $("#pmsg");

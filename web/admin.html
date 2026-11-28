@@ -87,6 +87,13 @@ pre{background:var(--sf2);border-radius:12px;padding:12px;font-size:.78rem;overf
   </div>
 
   <div class="card" style="margin-top:14px">
+    <h2>Referral payouts</h2>
+    <p class="small">Send the money in Stripe (Global Payouts) to the person's email first, then press Mark as paid. Check people with "same network" friends before paying: that can be someone inviting themselves.</p>
+    <div id="rflist" style="margin-top:10px;display:flex;flex-direction:column;gap:8px"></div>
+    <p id="rfmsg" class="small" style="margin-top:8px"></p>
+  </div>
+
+  <div class="card" style="margin-top:14px">
     <h2>Discord cutoff alerts</h2>
     <p class="small">In Discord: channel settings, Integrations, Webhooks, New Webhook, Copy Webhook URL. Alerts post at the start, halfway and near the end of each tournament with a goal.</p>
     <div class="row" style="margin-top:10px"><input id="dcurl" type="password" placeholder="Webhook URL" autocomplete="off" style="flex:1;min-width:220px"><button id="dcsave">Connect</button><button class="sec" id="dcoff">Disconnect</button></div>
@@ -164,6 +171,18 @@ function dcShow(d){
 const dcSet=async url=>{const d=await api("/api/admin/discord",{method:"POST",body:JSON.stringify({url})});dcShow(d);if(!d.error)$("#dcurl").value=""};
 $("#dcsave").onclick=e=>act(e.target,async()=>{const u=$("#dcurl").value.trim();if(u)await dcSet(u)});
 $("#dcoff").onclick=e=>act(e.target,()=>dcSet(""));
+let RF=[];
+const usd=c=>"$"+(c/100).toFixed(2);
+function rfShow(d){
+  if(!d||d.unauthorized) return;
+  const m=$("#rfmsg");
+  if(d.error){m.className="small bad";m.textContent=d.error;return}
+  m.textContent=""; RF=d.people;
+  $("#rflist").innerHTML=RF.length?RF.map((p,i)=>'<div class="row" style="justify-content:space-between"><span>'+esc(p.email||p.sub)+'<br><span class="small">ready '+usd(p.ready)+' · waiting '+usd(p.waiting)+' · paid '+usd(p.paid)+' · '+p.friends+' friends'+(p.same_network?' · <b class="warn">'+p.same_network+' same network</b>':'')+'</span></span>'+(p.due?'<button class="sec" data-pay="'+i+'">Mark '+usd(p.ready)+' as paid</button>':'<span class="small">under '+usd(d.minimum)+'</span>')+'</div>').join(""):'<p class="small">Nothing earned yet.</p>';
+}
+$("#rflist").onclick=e=>{const b=e.target.closest("[data-pay]");if(!b)return;
+  if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Press again: the money is sent";return}
+  const p=RF[b.dataset.pay];act(b,async()=>rfShow(await api("/api/admin/referrals",{method:"POST",body:JSON.stringify({sub:p.sub,ids:p.ids,amount:p.ready})})))};
 let PW=null;
 function pwShow(d){
   if(!d||d.unauthorized) return;
@@ -175,6 +194,6 @@ function pwShow(d){
 }
 const pwSet=async body=>pwShow(await api("/api/admin/paywall",{method:"POST",body:JSON.stringify(body)}));
 $("#pwon").onclick=e=>act(e.target,async()=>{if(PW)await pwSet({on:!PW.on})});
-async function start(){const d=await load();if(d){pwShow(await api("/api/admin/paywall"));dlShow(await api("/api/admin/droplab"));dcShow(await api("/api/admin/discord"))}}
+async function start(){const d=await load();if(d){pwShow(await api("/api/admin/paywall"));dlShow(await api("/api/admin/droplab"));dcShow(await api("/api/admin/discord"));rfShow(await api("/api/admin/referrals"))}}
 start();
 </script></body></html>

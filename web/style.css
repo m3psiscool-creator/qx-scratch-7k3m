@@ -700,5 +700,14 @@ button.pcard:disabled{opacity:.7}
 .pro-msg{text-align:center;min-height:1.2em}
 .trial{display:flex;gap:20px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:22px 0;padding:22px 24px;border-radius:20px;background:var(--sf);border:1px solid var(--line)}
 .trial>div{flex:1;min-width:240px}.trial p{margin:6px 0 0;color:var(--tx2)}
+.inv-card{margin:0 0 16px;padding:20px 22px;border-radius:20px;background:var(--sf);border:1px solid var(--line)}
+.inv-card h2{margin:0 0 12px}.inv-card .small{margin-top:10px;color:var(--tx2)}
+.inv-link{display:flex;gap:10px;flex-wrap:wrap}.inv-link input{flex:1;min-width:230px}
+.inv-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+button.inv-opt{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:16px;border-radius:16px;background:var(--sf);color:var(--tx);border:1px solid var(--line2)}
+button.inv-opt:hover{background:var(--sf);border-color:var(--ac)}button.inv-opt.on{border:2px solid var(--ac);padding:15px}
+.inv-opt b{font-size:1.1rem}.inv-opt span{color:var(--tx2);font-weight:400}
+.inv-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+.inv-stat span{display:block;font-size:.8rem;color:var(--mut)}.inv-stat b{font-size:1.35rem}
 .pg .pro-fine{max-width:640px;margin:26px auto 0;text-align:center;font-size:.8rem;color:var(--mut)}
 

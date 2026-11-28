@@ -64,7 +64,7 @@ const PAGES = {
     <p>FNCS Lab is operated by Flow Tweaks, based in Missouri, USA, which is responsible for the data described here.</p></section>
     <section><h2>What we collect</h2>
     <p>When you sign in with Google we receive your Google account identifier, name, email address, and profile picture URL. We store the identifier, name, email address and the times you first and last signed in. We do not receive your Google password.</p>
-    <p>For free uses, trials and paid plans we also store: which tournaments and matches you unlocked; a one-way coded form of your network address and a random identifier of your browser, so the free allowance is limited to one per person; for the Droplab trial, if we ask you to connect Discord, a coded form of your Discord account ID (we read only the ID, to check the account's age and that it has not had a trial); and your plan, its dates, your agreement to the Terms and Stripe's customer and subscription numbers. We never see or store card numbers.</p>
+    <p>For free uses, trials and paid plans we also store: which tournaments and matches you unlocked; a one-way coded form of your network address and a random identifier of your browser, so the free allowance is limited to one per person; for the Droplab trial, if we ask you to connect Discord, a coded form of your Discord account ID (we read only the ID, to check the account's age and that it has not had a trial); and your plan, its dates, your agreement to the Terms and Stripe's customer and subscription numbers. We never see or store card numbers. For the referral program we store your invite code, the reward you chose, which accounts signed in through your link and paid, what you earned and when it was paid, and coded forms of your network and browser to detect self-invites. Payout details go to Stripe, not to us.</p>
     <p>If you look yourself up by Epic name, the site searches Epic's <b>public</b> tournament leaderboards for that name. We do not ask for your Epic login and cannot see anything private on your Epic account. Your saved Epic name stays in your browser.</p></section>
     <section><h2>What is kept in your browser</h2>
     <p>Your sign-in token (valid for 30 days), the random browser identifier, theme, region and similar settings are kept in your browser's local storage. The site sets no tracking or advertising cookies. Signing out removes the token. Droplab sets one sign-in cookie that expires after at most 12 hours. Stripe's payment page sets its own cookies.</p></section>
@@ -92,27 +92,32 @@ const PAGES = {
     <p><b>All sales are final. Payments are not refunded or credited, in whole or in part,</b> including for unused time, a change of mind, cancellation, loss of data sources or features, or suspension for breaking these Terms. This does not take away any refund or other right that the law gives you and that cannot be waived. As seller of record, Link may itself refund a payment (for example within 60 days of it, to settle a payment problem); a refunded payment ends paid access and may block the account. By buying you ask for access to start immediately and, where the law allows, give up any withdrawal or cooling-off period.</p></section>
     <section><h2>7. Chargebacks</h2>
     <p>Contact us before disputing a charge. A disputed or reversed payment ends paid access and may block the account.</p></section>
-    <section><h2>8. Rules</h2>
+    <section><h2>8. Referral program</h2>
+    <p><b>Who counts.</b> A reward is earned only when someone who has never paid for Pro opens your invite link, signs in and pays. The first invite link they used counts. Inviting yourself, using your own other accounts, or opening your link in your own browser does not count.</p>
+    <p><b>Your reward.</b> You choose one: <b>30 days of Pro</b> for each paying friend, once per friend; or, if you are <b>18 or older</b>, a <b>commission of 20% of the US dollar list price</b> of each payment that friend makes (US$1 for each monthly payment, US$10 for a lifetime purchase) for as long as they keep paying. The choice in force when a friend first pays stays for that friend. Free time has no cash value, is saved while your monthly plan renews and starts when it stops renewing, and adds nothing to Pro for life.</p>
+    <p><b>Payment.</b> A commission waits 30 days. We pay balances of at least US$10 through Stripe to the email on your account; you must give Stripe the details it asks for, and we can only pay where Stripe can send money. Taxes on what you earn are yours to report, and we may ask for tax information before paying. A refunded, disputed or reversed payment cancels what it earned, and anything already paid for it is taken from later earnings.</p>
+    <p><b>How to share.</b> Always say clearly that you earn from your link. No spam, no breaking the rules of the place you post in, no pretending to be us or Epic Games, no ads on our name. We may withhold rewards gained by breaking these Terms, and may change or end the program for future payments; commissions already earned are still paid.</p></section>
+    <section><h2>9. Rules</h2>
     <p>Do not: bypass or tamper with sign-in, payment or access limits; create extra accounts or use other means to get more free uses or trials; scrape, copy in bulk, resell or republish the site's data, maps or predictions; attack, overload or reverse engineer the service; use it to cheat, to harass anyone or to break the law or a tournament's rules. You are responsible for following the rules of the games and tournaments you play.</p></section>
-    <section><h2>9. Estimates, not promises</h2>
+    <section><h2>10. Estimates, not promises</h2>
     <p>Predictions, plans, maps, chest positions, rotations and statistics are estimates built from past and third-party data. They can be wrong, late or missing. Nothing guarantees a placement, qualification, prize or any other result. You rely on them at your own risk.</p></section>
-    <section><h2>10. Not affiliated with Epic Games</h2>
+    <section><h2>11. Not affiliated with Epic Games</h2>
     <p>FNCS Lab is unofficial and is not affiliated with, endorsed by or sponsored by Epic Games, Inc. Fortnite, FNCS and related names, maps and artwork belong to their owners. Paying for Pro buys access to our analysis tools, not any right in Epic's content. Data sources we depend on may change or stop at any time.</p></section>
-    <section><h2>11. Our content</h2>
+    <section><h2>12. Our content</h2>
     <p>The site's software, design and analysis belong to us or our licensors. You get a personal, limited, non-transferable, revocable right to use them for your own play.</p></section>
-    <section><h2>12. Changes, interruptions and ending</h2>
+    <section><h2>13. Changes, interruptions and ending</h2>
     <p>We may change, limit, interrupt or discontinue any part of the service, including paid features, at any time. We may suspend or end your access if you break these Terms, create legal or security risk, or if we stop the service. You may stop using it at any time. Sections that by their nature should survive ending do so.</p></section>
-    <section><h2>13. Disclaimer of warranties</h2>
+    <section><h2>14. Disclaimer of warranties</h2>
     <p>To the fullest extent the law allows, the service is provided <b>"as is" and "as available", without warranties of any kind</b>, express or implied, including merchantability, fitness for a particular purpose, accuracy, availability and non-infringement.</p></section>
-    <section><h2>14. Limit of liability</h2>
+    <section><h2>15. Limit of liability</h2>
     <p>To the fullest extent the law allows, we are not liable for indirect, incidental, special, consequential or punitive losses, or for lost profits, prizes, winnings, ranking, data or goodwill. Our total liability for all claims is limited to the greater of what you paid us in the 12 months before the claim and US$50. Nothing here limits liability that cannot be limited by law.</p></section>
-    <section><h2>15. Indemnity</h2>
+    <section><h2>16. Indemnity</h2>
     <p>To the extent the law allows, you will cover claims, losses and reasonable costs that arise from your misuse of the service or your breach of these Terms or of the law.</p></section>
-    <section><h2>16. Law and disputes</h2>
+    <section><h2>17. Law and disputes</h2>
     <p>Contact us first and give us 30 days to resolve a dispute. These Terms are governed by the laws of the State of Missouri, USA, without regard to conflict-of-law rules, and disputes go to the state or federal courts located in Missouri, except where consumer law gives you the right to your own law or courts. Claims must be brought individually, as far as the law allows.</p></section>
-    <section><h2>17. General</h2>
+    <section><h2>18. General</h2>
     <p>If part of these Terms cannot be enforced, the rest still applies. Not enforcing a term is not giving it up. You may not transfer this contract; we may transfer it with the service. These Terms and the <a href="#/privacy">privacy policy</a> are the whole agreement. We may update them; the date above shows the latest version, and continuing to use the site means you accept it. Changes do not remove rights you already paid for retroactively.</p></section>
-    <section><h2>18. Contact</h2><p>See the <a href="#/contact">Contact</a> page.</p></section>`],
+    <section><h2>19. Contact</h2><p>See the <a href="#/contact">Contact</a> page.</p></section>`],
 };
 
 function publicPage(p) {

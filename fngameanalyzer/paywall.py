@@ -85,10 +85,48 @@ def _paid(rec, now=None):
     return not rec.get("blocked") and (p.get("kind") == "life" or p.get("until", 0) > (now or time.time()))
 
 
+def settle(rec, now=None):
+    """Free time earned by inviting friends: {bank, start, until}. While a monthly plan renews, it is saved in `bank`;
+    otherwise it runs, starting when any paid time ends. So paid and free time never overlap."""
+    now = int(now or time.time())
+    f = rec.get("free")
+    if not f:
+        return
+    p = rec.get("pro") or {}
+    paid_until = p.get("until", 0) if p.get("kind") == "month" else 0
+    left_over = max(0, f.get("until", 0) - max(now, f.get("start", 0)))
+    total = max(0, f.get("bank", 0) + left_over)
+    if paid_until > now and not p.get("ending"):
+        rec["free"] = {"bank": total, "start": 0, "until": 0}
+    else:
+        start = max(now, paid_until)
+        rec["free"] = {"bank": 0, "start": start, "until": start + total if total else 0}
+
+
+def add_free(sub, seconds):
+    def apply(rec):
+        f = rec.setdefault("free", {"bank": 0, "start": 0, "until": 0})
+        f["bank"] = f.get("bank", 0) + seconds   # may go below zero for a moment: settle takes it from the running time
+        settle(rec)
+    update(sub, apply)
+
+
+def _free(rec, now=None):
+    return not rec.get("blocked") and (rec.get("free") or {}).get("until", 0) > (now or time.time())
+
+
+def free_status(rec):
+    f = rec.get("free") or {}
+    return {"saved_days": round(f.get("bank", 0) / 86400), "until": f.get("until", 0) if _free(rec) else 0}
+
+
 def is_pro(user, rec=None):
     if not user:
         return False
-    return droplab.allowed(user) or _paid(account(user["sub"]) if rec is None else rec)
+    if droplab.allowed(user):
+        return True
+    rec = account(user["sub"]) if rec is None else rec
+    return _paid(rec) or _free(rec)
 
 
 def trial_end(rec):
@@ -192,9 +230,12 @@ def droplab_until(user):
     if not on() or not user or user.get("via") != "google":
         return 0
     rec = account(user["sub"])
+    free = rec["free"]["until"] if _free(rec) else 0
     if _paid(rec):
         p = rec["pro"]
-        return None if p["kind"] == "life" else p["until"]
+        return None if p["kind"] == "life" else max(p["until"], free)
+    if free:
+        return free
     end = trial_end(rec)
     return end if end > time.time() else 0
 
@@ -208,7 +249,7 @@ def status(user, net, dev):
     pro = rec.get("pro") or {}
     end = trial_end(rec)
     return {**out, "pro": is_pro(user, rec), "free_access": droplab.allowed(user),
-            "plan": pro.get("kind") if _paid(rec) else None, "until": pro.get("until"), "ending": bool(pro.get("ending")),
+            "plan": pro.get("kind") if _paid(rec) else None, "until": pro.get("until"), "ending": bool(pro.get("ending")), "free_time": free_status(rec),
             "cutoff": rec.get("cutoff", []), "rotation": rec.get("rotation", []),
             "left": {k: left(user, net, dev, k) for k in KINDS},
             "trial": {"active_until": end if end > time.time() else 0, "used": bool(rec.get("trial")), "verify": needs_discord() and not rec.get("discord"),

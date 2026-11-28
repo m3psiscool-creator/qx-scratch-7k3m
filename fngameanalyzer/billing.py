@@ -16,7 +16,7 @@ import time
 
 import requests
 
-from . import paywall, storage
+from . import paywall, referral, storage
 
 API = "https://api.stripe.com/v1/"
 VERSION = "2026-04-22.dahlia"   # pinned: Managed Payments and branding_settings need it, and answers keep one shape
@@ -29,7 +29,7 @@ LOOK = {"branding_settings[display_name]": "FNCS Lab",
         "branding_settings[background_color]": "#0b0d14", "branding_settings[button_color]": "#7c6cff",
         "branding_settings[font_family]": "inter", "branding_settings[border_style]": "rounded"}
 EVENTS = ("checkout.session.completed", "checkout.session.async_payment_succeeded", "customer.subscription.updated",
-          "customer.subscription.deleted", "charge.refunded", "charge.dispute.created")
+          "customer.subscription.deleted", "invoice.paid", "charge.refunded", "charge.dispute.created")
 TAX_CODE = "txcd_10103000"   # software as a service, personal use
 GRACE = 86400
 # The products in the Stripe account (made 27 Nov 2026); their amounts must equal paywall.PRICES. A mode without an
@@ -93,7 +93,21 @@ def connect_webhook():
                          "Delete it in Stripe (Developers, Webhooks), then switch on again.")
     made = _call("POST", "webhook_endpoints", {"url": url, "description": "FNCS Lab",
                                                **{f"enabled_events[{i}]": e for i, e in enumerate(EVENTS)}})
-    storage.kv_set(_hook_name(), {"secret": made["secret"], "id": made["id"]})
+    storage.kv_set(_hook_name(), {"secret": made["secret"], "id": made["id"], "events": list(EVENTS)})
+
+
+def sync_webhook():
+    """A webhook made earlier must also report events added since (invoice.paid pays referral rewards)."""
+    name = _hook_name()
+    kept = storage.kv_get(name) or {}
+    if kept.get("events") == list(EVENTS):
+        return
+    hook = kept.get("id") or next((h["id"] for h in _call("GET", "webhook_endpoints", {"limit": 100}).get("data", [])
+                                   if h.get("url") == SITE + "api/stripe/webhook"), None)
+    if not hook:
+        return
+    _call("POST", "webhook_endpoints/" + hook, {f"enabled_events[{i}]": e for i, e in enumerate(EVENTS)})
+    storage.kv_set(name, {**kept, "id": hook, "events": list(EVENTS)})
 
 
 def _price(data, plan):
@@ -122,6 +136,10 @@ def checkout(user, plan, agreed):
     if pro.get("kind") == "life" or (plan == "month" and paywall._paid(rec)):
         raise ValueError("This account already has that.")
     paywall.update(user["sub"], lambda r: r.update(agreed={"at": int(time.time()), "plan": plan}))
+    try:
+        sync_webhook()
+    except Exception:
+        pass   # the reason shows on /admin; a sale is not held up for it
     meta = {"metadata[sub]": user["sub"], "metadata[plan]": plan}
     data = {"mode": "subscription" if plan == "month" else "payment", "client_reference_id": user["sub"],
             "success_url": SITE + "#/plans/thanks", "cancel_url": SITE + "#/plans",
@@ -154,7 +172,11 @@ def cancel(user):
     if pro.get("kind") != "month" or not pro.get("sub_id"):
         raise ValueError("There is no monthly plan to cancel.")
     _call("POST", "subscriptions/" + pro["sub_id"], {"cancel_at_period_end": "true"})
-    paywall.update(user["sub"], lambda r: r.get("pro", {}).update(ending=True))
+
+    def ending(r):
+        r.get("pro", {}).update(ending=True)
+        paywall.settle(r)
+    paywall.update(user["sub"], ending)
     return {"ok": True}
 
 
@@ -198,6 +220,7 @@ def _sync_subscription(sub_id):
             until = 0
         rec["pro"] = {"kind": "month", "until": until, "sub_id": sub_id, "customer": s.get("customer"),
                       "ending": bool(s.get("cancel_at_period_end"))}
+        paywall.settle(rec)
     paywall.update(sub, apply)
     _remember(s.get("customer"), sub)
 
@@ -216,6 +239,21 @@ def _block(charge_id):
     who = storage.kv_get("pw:cust:" + str(ch.get("customer")))
     if who:
         paywall.update(who["sub"], lambda r: r.update(blocked=True))
+        referral.reverse(who["sub"])
+
+
+def _invoice_paid(inv):
+    """Each monthly payment, the first one included, counts for whoever invited the buyer."""
+    details = (inv.get("parent") or {}).get("subscription_details") or {}
+    sub_id = details.get("subscription") or inv.get("subscription")
+    if not sub_id or not inv.get("amount_paid"):
+        return
+    buyer = (details.get("metadata") or {}).get("sub")
+    if not buyer:
+        buyer = (_call("GET", "subscriptions/" + sub_id).get("metadata") or {}).get("sub")
+    if buyer:
+        _remember(inv.get("customer"), buyer)   # so a later refund finds the buyer, whichever event came first
+        referral.paid(buyer, inv["id"], "month")
 
 
 def handle(event):
@@ -229,6 +267,10 @@ def handle(event):
                 _sync_subscription(o["subscription"])
             elif (o.get("metadata") or {}).get("plan") == "life":
                 _paid_once(o, sub)
+                if o.get("amount_total"):
+                    referral.paid(sub, o["id"], "life")
+    elif kind == "invoice.paid":
+        _invoice_paid(o)
     elif kind in ("customer.subscription.updated", "customer.subscription.deleted"):
         _sync_subscription(o["id"])
     elif kind == "charge.refunded" and o.get("refunded"):

@@ -8,7 +8,7 @@ import time
 from fastapi import FastAPI, Header, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from fngameanalyzer import alerts, art, auth, billing, signin, collector, config, discordid, droplab, drops, insights, me, paywall, service, storage, strategy, tracks
+from fngameanalyzer import alerts, art, auth, billing, signin, collector, config, discordid, droplab, drops, insights, me, paywall, referral, service, storage, strategy, tracks
 
 app = FastAPI()
 
@@ -263,6 +263,42 @@ async def api_unlock(req: Request):
             raise ValueError("That game has no movement data.")
         return {"ok": True, "left": paywall.unlock(user, kind, item, *_ids(req))}
     return await _act(req, go)
+
+
+@app.get("/api/referral")
+def api_referral(req: Request):
+    if not req.state.user:
+        return _err("Sign in required.", 401)
+    return _api(lambda: referral.overview(req.state.user, *_ids(req)))
+
+
+@app.post("/api/referral/choice")
+async def api_referral_choice(req: Request):
+    return await _act(req, lambda u, b: referral.choose(u, b.get("reward"), b.get("adult")))
+
+
+@app.post("/api/referral/claim")
+async def api_referral_claim(req: Request):
+    return await _act(req, lambda u, b: referral.claim(u, b.get("code"), *_ids(req)))
+
+
+@app.get("/api/admin/referrals")
+def admin_referrals(x_admin_key: str = Header(default="")):
+    if not _is_admin(x_admin_key):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    return _api(referral.admin_list)
+
+
+@app.post("/api/admin/referrals")
+async def admin_referrals_paid(req: Request, x_admin_key: str = Header(default="")):
+    """Owner only: {sub, ids, amount} after sending the money."""
+    if not _is_admin(x_admin_key):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    try:
+        b = await req.json()
+        return referral.mark_paid(b.get("sub"), b.get("ids"), b.get("amount"))
+    except Exception as e:
+        return _err(e)
 
 
 @app.post("/api/checkout")

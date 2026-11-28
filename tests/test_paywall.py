@@ -165,6 +165,7 @@ class Stripe(Base):
         self.assertEqual(data["branding_settings[display_name]"], "FNCS Lab")
 
     def test_checkout_survives_rejected_styling(self):
+        self.kv["stripe_hook:test"] = {"events": list(billing.EVENTS)}   # the webhook is already up to date
         sent = []
 
         def stripe(method, path, data=None):

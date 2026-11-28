@@ -2,17 +2,16 @@
 //   node tracks.mjs <window_id> [--limit 10] [--top 1000] [--dry]
 // env: ADMIN_KEY (required), SITE, LANDINGS_DLL, DOTNET, MAP_BOUNDS (same as run.mjs)
 // Picks the matches with the most teams that finished in the top N (those are the ones that show how qualifiers rotate).
-import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildReplay } from './replay.mjs';
 import { trackBody } from './trackbody.mjs';
+import { parseReplays } from './parse.mjs';
 
 const SITE = process.env.SITE || 'https://fn-game-analyzer.vercel.app';
 const KEY = process.env.ADMIN_KEY;
-const DLL = process.env.LANDINGS_DLL || join(import.meta.dirname, 'landings', 'out', 'LandingsReplayReader.dll');
-const DOTNET = process.env.DOTNET || 'dotnet';
+process.env.LANDINGS_DLL ||= join(import.meta.dirname, 'landings', 'out', 'LandingsReplayReader.dll');
 let [minX, maxX, minY, maxY] = [-55000, 55000, -55000, 55000];
 const args = process.argv.slice(2);
 const windowId = args[0];
@@ -20,7 +19,7 @@ const opt = (name, d) => { const i = args.indexOf(`--${name}`); return i >= 0 ? 
 const LIMIT = opt('limit', 10), TOP = opt('top', 1000), DRY = args.includes('--dry');
 if (!windowId || !KEY) { console.error('usage: ADMIN_KEY=... node tracks.mjs <window_id> [--limit N] [--top N] [--dry]'); process.exit(2); }
 const api = async (path, init = {}) => {
-  const r = await fetch(SITE + path, { ...init, headers: { 'x-admin-key': KEY, 'content-type': 'application/json', ...(init.headers || {}) } });
+  const r = await fetch(SITE + path, { signal: AbortSignal.timeout(120000), ...init, headers: { 'x-admin-key': KEY, 'content-type': 'application/json', ...(init.headers || {}) } });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.error) throw new Error(`${path}: ${j.error || r.status}`);
   return j;
@@ -43,10 +42,9 @@ for (const s of pending) {
     const { buffer } = await buildReplay(s.session, KEY, { maxMs: 0 });
     const f = join(dir, `${s.session}.replay`);
     writeFileSync(f, buffer);
-    const run = spawnSync(DOTNET, [DLL, f], { encoding: 'utf8', maxBuffer: 1 << 29, env: { ...process.env, TRACKS: '1' } });
+    const { results: [res], bad } = parseReplays([f]);
     rmSync(f, { force: true });
-    if (run.status !== 0) { console.warn('parser failed', (run.stderr || '').slice(0, 200)); failed++; continue; }
-    const res = JSON.parse(run.stdout.split('\n').filter(Boolean)[0].replace(/^﻿/, ''));
+    if (!res) { failed++; if (!bad.length) console.warn(`skip ${s.session}: no output`); continue; }
     if (res.error || !res.tracks || !res.tracks.length) { console.warn(`skip ${s.session}: ${res.error || 'no tracks'}`); failed++; continue; }
     const tb = trackBody(windowId, s, res, [minX, maxX, minY, maxY], false);
     if (!tb) { console.warn(`skip ${s.session}: no usable tracks`); failed++; continue; }
@@ -59,3 +57,4 @@ for (const s of pending) {
 }
 rmSync(dir, { recursive: true, force: true });
 console.log(`tracks: ${ok} matches stored, ${failed} failed`);
+if (!ok) process.exit(1);   // nothing readable here: the job tries the next window

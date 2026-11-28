@@ -2,17 +2,16 @@
 //   node run.mjs <window_id> [--limit 50] [--maxms 240000] [--dry]
 // env: ADMIN_KEY (required), SITE, LANDINGS_DLL (path of the built landings tool), DOTNET (dotnet executable),
 //      MAP_BOUNDS "minX,maxX,minY,maxY" (world units, default -55000,55000,-55000,55000)
-import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildReplay } from './replay.mjs';
 import { trackBody } from './trackbody.mjs';
+import { parseReplays } from './parse.mjs';
 
 const SITE = process.env.SITE || 'https://fn-game-analyzer.vercel.app';
 const KEY = process.env.ADMIN_KEY;
-const DLL = process.env.LANDINGS_DLL || join(import.meta.dirname, 'landings', 'out', 'LandingsReplayReader.dll');
-const DOTNET = process.env.DOTNET || 'dotnet';
+process.env.LANDINGS_DLL ||= join(import.meta.dirname, 'landings', 'out', 'LandingsReplayReader.dll');
 let [minX, maxX, minY, maxY] = [-55000, 55000, -55000, 55000];   // Reload maps; the big Battle Royale island is set once the window is known
 const BASE = 128;
 
@@ -24,7 +23,7 @@ const LIMIT = opt('limit', 50), MAXMS = opt('maxms', 240000), DRY = args.include
 if (!windowId || !KEY) { console.error('usage: ADMIN_KEY=... node run.mjs <window_id> [--limit N] [--maxms MS] [--dry]'); process.exit(2); }
 
 const api = async (path, init = {}) => {
-  const r = await fetch(SITE + path, { ...init, headers: { 'x-admin-key': KEY, 'content-type': 'application/json', ...(init.headers || {}) } });
+  const r = await fetch(SITE + path, { signal: AbortSignal.timeout(120000), ...init, headers: { 'x-admin-key': KEY, 'content-type': 'application/json', ...(init.headers || {}) } });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.error) throw new Error(`${path}: ${j.error || r.status}`);
   return j;
@@ -88,9 +87,8 @@ let noMatch = 0, synthetic = 0, chestBursts = 0;
 const CHEST = 360;   // chest map: CHEST x CHEST cells over the map square (about 3 m each)
 for (let i = 0; i < files.length; i += 20) {
   const part = files.slice(i, i + 20);
-  const run = spawnSync(DOTNET, [DLL, ...part.map((p) => p.f)], { encoding: 'utf8', maxBuffer: 1 << 29, env: { ...process.env, TRACKS: '1' } });   // TRACKS=1: also print every player's path (same replay, nothing more is downloaded)
-  if (run.status !== 0) { console.warn('parser failed', (run.stderr || '').slice(0, 300)); continue; }
-  const out = run.stdout.split('\n').filter(Boolean).map((l) => JSON.parse(l.replace(/^\uFEFF/, '')));
+  const { results: out, bad } = parseReplays(part.map((p) => p.f));
+  failed += bad.length;
   for (const res of out) {
     const { s } = part.find((p) => res.file === `${p.s.session}.replay`) || {};
     if (!s || res.error) { console.warn(`parse error ${res.file}: ${res.error}`); continue; }

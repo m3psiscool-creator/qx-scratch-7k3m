@@ -8,7 +8,7 @@ import time
 from fastapi import FastAPI, Header, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from fngameanalyzer import alerts, art, auth, billing, signin, collector, config, droplab, drops, insights, me, paywall, service, storage, strategy, tracks
+from fngameanalyzer import alerts, art, auth, billing, signin, collector, config, discordid, droplab, drops, insights, me, paywall, service, storage, strategy, tracks
 
 app = FastAPI()
 
@@ -270,9 +270,14 @@ async def api_checkout(req: Request):
     return await _act(req, lambda u, b: {"url": billing.checkout(u, str(b.get("plan", "")), b.get("agree") is True)})
 
 
-@app.post("/api/trial/card")
-async def api_trial_card(req: Request):
-    return await _act(req, lambda u, b: {"url": billing.card_check(u, *_ids(req))})
+@app.post("/api/trial/discord/link")
+async def api_discord_link(req: Request):
+    return await _act(req, lambda u, b: {"url": discordid.link(u)})
+
+
+@app.post("/api/trial/discord")
+async def api_discord_connect(req: Request):
+    return await _act(req, lambda u, b: discordid.connect(u, b.get("code"), b.get("state")))
 
 
 @app.post("/api/trial/start")
@@ -312,12 +317,12 @@ def admin_paywall(x_admin_key: str = Header(default="")):
 
 @app.post("/api/admin/paywall")
 async def admin_paywall_set(req: Request, x_admin_key: str = Header(default="")):
-    """Owner only: {on?, tax?}."""
+    """Owner only: {on}."""
     if not _is_admin(x_admin_key):
         return JSONResponse({"error": "unauthorized"}, status_code=401)
     try:
         b = await req.json()
-        return billing.admin_set(b.get("on"), b.get("tax"))
+        return billing.admin_set(b.get("on"))
     except Exception as e:
         return _err(e)
 
@@ -451,8 +456,8 @@ def api_player(id: str):
 
 
 @app.get("/api/players")
-def api_players(q: str = "", category: str = ""):
-    return _api(insights.player_search, q) if q else _api(insights.top_players, category or None)
+def api_players(q: str = "", period: str = "season"):
+    return _api(insights.player_search, q) if q else _api(insights.top_earners, period)
 
 
 @app.get("/api/fncs")

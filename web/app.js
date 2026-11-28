@@ -647,15 +647,27 @@ async function classPage(name) {
 // ---------------------------------------------------------------- Players
 async function players() {
   app.innerHTML = head("Players", "Look up anyone who reached the top 1,000 of a collected event.") + `<div class="card"><div class="row"><div><label>Search by name</label><input id="pq" placeholder="player name"></div>
-    <div style="flex:0"><button id="pb">Search</button></div></div><div id="pr" style="margin-top:10px"></div></div><div class="card"><div class="hd"><h2>Strongest players so far</h2><span class="sub">average finishing share of the field, at least 3 events</span></div><div id="tp">${skel(1, 200)}</div></div>`;
+    <div style="flex:0"><button id="pb">Search</button></div></div><div id="pr" style="margin-top:10px"></div></div><div class="card"><div class="hd"><h2>Strongest players</h2><span class="sub">ranked by total earnings</span></div><div class="seg" id="tpseg" style="margin-bottom:12px">${[["season", "This season"], ["chapter", "This chapter"], ["all", "All time"]].map(([k, l]) => `<button data-p="${k}">${l}</button>`).join("")}</div><div id="tp"></div></div>`;
   const search = async () => {
     const q = $("#pq").value.trim(); if (!q) return;
     const r = await j("/api/players?q=" + encodeURIComponent(q));
     $("#pr").innerHTML = (r.error || !r.length) ? '<p class="mut">No player found. Names are collected gradually for top finishers.</p>' : table(["Player", "Events"], r.map(p => [`<a href="#/player/${p.id}">${esc(p.name)}</a>`, p.events]), ["", "n"]);
   };
   $("#pb").onclick = search; $("#pq").onkeydown = e => { if (e.key === "Enter") search(); };
-  const t = await j("/api/players");
-  $("#tp").innerHTML = (t.error || !t.length) ? '<p class="mut">Not enough data yet.</p>' : table(["#", "Player", "Events", "Avg top %", "Best"], t.map((p, i) => [i + 1, `<a href="#/player/${p.id}">${esc(p.name)}</a>`, p.events, p.avg_top_pct + "%", "#" + p.best]), ["", "", "n", "n", "n"]);
+  let shown = "";
+  const earners = async period => {
+    shown = period; store.set("earnper", period);
+    $$("#tpseg button").forEach(b => b.classList.toggle("on", b.dataset.p === period));
+    $("#tp").innerHTML = skel(1, 200);
+    const d = await j("/api/players?period=" + period);
+    const box = $("#tp"); if (!box || shown !== period) return;   // left the page, or another filter was picked meanwhile
+    if (d.error) { box.innerHTML = `<p class="err">${esc(d.error)}</p>`; return; }
+    const covers = period === "season" ? (d.season ? "Season " + d.season : "This season") : period === "chapter" ? (d.chapter ? "Chapter " + d.chapter : "This chapter") : "Every stored tournament";
+    box.innerHTML = (d.players.length ? table(["#", "Player", "Earnings", "Paid finishes", "Best paid rank"], d.players.map((p, i) => [i + 1, `<a href="#/player/${p.id}">${esc(p.name)}</a>`, "$" + nf(Math.round(p.usd)), p.paid, "#" + nf(p.best)]), ["", "", "n", "n", "n"]) : '<p class="mut">No prize money recorded for this period yet.</p>') +
+      `<p class="small">${covers}${d.since ? ", stored results since " + new Date(d.since * 1000).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" }) : ""}. Prizes as listed in Epic's event data, counted per player; not official payout records.</p>`;
+  };
+  $$("#tpseg button").forEach(b => b.onclick = () => earners(b.dataset.p));
+  await earners(store.get("earnper", "season"));
 }
 // "My results": the same data as a player page, for the account added in the top bar, with how you are trending
 async function myPage() {
@@ -820,7 +832,7 @@ async function route() {
   trackView(sessionOk() || PUBLIC_PAGES.includes(p) ? p : "");
   document.title = "FNCS Lab";
   if (!sessionOk() && p === "droplab") sessionStorage.setItem("after", "#/droplab");   // go there once signed in
-  if (!sessionOk()) { window.scrollTo(0, 0); return PUBLIC_PAGES.includes(p) ? publicPage(p) : landing(); }   // everything else is for signed-in visitors only
+  if (!sessionOk()) { window.scrollTo(0, 0); if (!PUBLIC_PAGES.includes(p)) return landing(); publicPage(p); if (p === "plans") await plansPanel(); return; }   // everything else is for signed-in visitors only
   if (PUBLIC_PAGES.includes(p)) { window.scrollTo(0, 0); setNav(p); publicPage(p); if (p === "plans") await plansPanel(parts[1]); return; }
   const page = p || "home", arg = decodeURIComponent(parts.slice(1).join("/"));
   setNav(page, parts[2]);

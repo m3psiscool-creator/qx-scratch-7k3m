@@ -543,17 +543,31 @@ _PR_ROWS = """
   WHERE w.final = 1 AND w.prow IS NOT NULL"""
 
 
-def top_players_sql(limit=50, category=None, min_events=3):
-    """Strongest players (average finishing share of the field). Computed inside the database,
-    only the answer comes back."""
-    q = f"""WITH rows AS ({_PR_ROWS}{" AND w.category = %s" if category else ""})
-            SELECT r->>0, count(*), avg((r->>1)::float * 100 / LEAST(COALESCE(entrants, 10000), 10000)),
-                   min((r->>1)::int)
-            FROM rows GROUP BY 1 HAVING count(*) >= %s ORDER BY 3 LIMIT %s"""
-    args = ((category,) if category else ()) + (min_events, limit)
+def earnings_sql(window_ids, limit=100):
+    """[(account, usd, paid finishes, best paid rank)] over these windows, most money first. Computed inside the
+    database: only the answer comes back. Cash tiers come from each window's reward table."""
+    q = """
+      WITH win AS (
+        SELECT window_id, prow::jsonb AS prow, meta::jsonb->'rewards'->'tiers' AS tiers FROM windows
+        WHERE window_id = ANY(%s) AND final = 1 AND prow IS NOT NULL
+          AND jsonb_typeof(meta::jsonb->'rewards'->'tiers') = 'array'),
+      cash AS (
+        SELECT win.window_id, (t->>'from')::int AS lo, (t->>'upto')::int AS hi, (i->>'usd')::numeric AS usd
+        FROM win CROSS JOIN LATERAL jsonb_array_elements(win.tiers) AS t
+                 CROSS JOIN LATERAL jsonb_array_elements(t->'items') AS i
+        WHERE t->>'kind' = 'rank' AND i->>'type' = 'cash' AND (i->>'usd')::numeric > 0),
+      deepest AS (SELECT window_id, max(hi) AS hi FROM cash GROUP BY window_id),
+      finish AS (
+        SELECT win.window_id, r->>0 AS account, (r->>1)::int AS place
+        FROM win JOIN deepest USING (window_id) CROSS JOIN LATERAL jsonb_array_elements(win.prow) AS r
+        WHERE (r->>1)::int <= deepest.hi),
+      won AS (
+        SELECT f.account, f.window_id, f.place, sum(c.usd) AS usd
+        FROM finish f JOIN cash c ON c.window_id = f.window_id AND f.place BETWEEN c.lo AND c.hi
+        GROUP BY f.account, f.window_id, f.place)
+      SELECT account, sum(usd), count(*), min(place) FROM won GROUP BY account ORDER BY 2 DESC, 4, 1 LIMIT %s"""
     with db() as c:
-        return [{"id": r[0], "events": r[1], "avg_top_pct": round(r[2], 2), "best": r[3]}
-                for r in c.execute(q, args).fetchall()]
+        return [(r[0], float(r[1]), r[2], r[3]) for r in c.execute(q, (list(window_ids), limit)).fetchall()]
 
 
 def player_events(account_id):

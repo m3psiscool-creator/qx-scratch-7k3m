@@ -31,26 +31,26 @@ function lockBox(el, kind, id, what) {
   };
 }
 
-// buttons that leave for Stripe's page
-async function toStripe(btn, url, body, msg) {
+// buttons that leave for another company's approval page
+async function leaveFor(btn, url, body, msg, prefix) {
   btn.disabled = true; msg.textContent = "";
   const r = await post(url, body);
-  if (r.url && r.url.startsWith("https://checkout.stripe.com/")) location.href = r.url;
-  else { btn.disabled = false; msg.textContent = r.error || "Could not open the payment page."; }
+  if (r.url && r.url.startsWith(prefix)) location.href = r.url;
+  else { btn.disabled = false; msg.textContent = r.error || "Could not open the page."; }
 }
 
 function trialCard() {
   const t = PLAN.trial || {};
-  if (PLAN.pro) return "";
-  let body;
-  if (t.active_until) body = `<p>Your trial is running until <b>${fmt(t.active_until)}</b>.</p><a class="btn" href="#/droplab">Open Droplab</a>`;
-  else if (t.why_not) body = `<p class="mut">${esc(t.why_not)}</p>`;
-  else if (!t.card) body = `<p>24 hours of Droplab, free. First verify a card on Stripe's page: <b>nothing is charged</b> and it never turns into a subscription. One trial per person, network, browser and card.</p><button id="tcard">Verify a card</button>`;
-  else body = `<p>Card verified. The 24 hours start when you press the button.</p><button id="tstart">Start my free day</button>`;
-  return `<div class="card"><div class="hd"><h2>Droplab free trial</h2></div>${body}<p class="small err" id="tmsg" role="alert"></p></div>`;
+  if (PLAN.pro || !PLAN.trial) return "";
+  let text, action = "";
+  if (t.active_until) { text = `Running until <b>${fmt(t.active_until)}</b>.`; action = '<a class="btn" href="#/droplab">Open Droplab</a>'; }
+  else if (t.why_not) text = esc(t.why_not);
+  else if (t.verify) { text = "24 hours of Droplab, free. Connect Discord to show you are one real person (the account must be 30 days old). No payment details."; action = '<button id="tdiscord">Connect Discord</button>'; }
+  else { text = "24 hours of Droplab, free, starting when you press the button. No payment details. One per person."; action = '<button id="tstart">Start my free day</button>'; }
+  return `<div class="trial"><div><h2>Try Droplab free</h2><p>${text}</p><p class="small err" id="tmsg" role="alert"></p></div>${action}</div>`;
 }
 function bindTrial() {
-  if ($("#tcard")) $("#tcard").onclick = e => toStripe(e.target, "/api/trial/card", {}, $("#tmsg"));
+  if ($("#tdiscord")) $("#tdiscord").onclick = e => leaveFor(e.target, "/api/trial/discord/link", {}, $("#tmsg"), "https://discord.com/");
   if ($("#tstart")) $("#tstart").onclick = async e => {
     e.target.disabled = true;
     const r = await post("/api/trial/start");
@@ -60,24 +60,71 @@ function bindTrial() {
 
 // Droplab without access (the ticket was refused)
 function droplabOffer() {
-  app.innerHTML = head("Droplab", "Glide planner for the Battle Royale map. Part of Pro.") + trialCard() + `<div class="card"><a class="btn" href="#/plans">See Pro</a></div>`;
+  app.innerHTML = head("Droplab", "Glide planner for the Battle Royale map. Part of Pro.") + trialCard() + '<p><a class="btn sec" href="#/plans">See Pro</a></p>';
   bindTrial();
 }
 
-// the live part of the pricing page (the text around it is in pages.js)
+// Discord sends people back to /plans?code=...&state=...; hand that to the server once, then clean the address
+async function discordReturn() {
+  const q = new URLSearchParams(location.search), code = q.get("code"), state = q.get("state");
+  if (!code || !state) return "";
+  history.replaceState(null, "", "/#/plans");
+  const r = await post("/api/trial/discord", { code, state });
+  return r.ok ? "Discord connected. You can start your free day below." : r.error || "Discord could not be connected.";
+}
+
+const PRO_CARDS = [
+  { id: "free", name: "Free", price: "$0", per: "forever", points: ["Leaderboards, schedule, players and results", "Every finished tournament", "3 upcoming or live tournaments, once", "3 rotation matches, once"] },
+  { id: "month", name: "Monthly", price: "$5", per: "per month", points: ["Every prediction and strategy plan", "Every rotation match", "Dropspots heatmaps, contest rate, chests", "Droplab glide planner", "Cancel any time"] },
+  { id: "life", name: "Lifetime", price: "$50", per: "paid once", tag: "Best value", points: ["Everything in Monthly", "One payment, no renewals", "Lasts as long as FNCS Lab runs"] }];
+
+// the pricing page: each card is its own button. Drawn for signed-out visitors too.
 async function plansPanel(arg) {
-  const el = $("#planbox"); if (!el || !sessionOk()) return;
+  if (!$("#planbox")) return;
+  const signed = sessionOk();
+  const note = signed ? await discordReturn() : "";
   await loadPlan(true);
   const box = $("#planbox"); if (!box) return;
-  if (!PLAN.paywall) { box.innerHTML = '<div class="card"><b>Payments are not open yet.</b> Everything is unlocked for now, except Droplab, which is by invitation.</div>'; return; }
-  const note = arg === "thanks" && !PLAN.pro ? "Thank you. Your payment is being confirmed; this page updates in a few seconds." : arg === "card" && !(PLAN.trial || {}).card ? "Checking your card; this page updates in a few seconds." : "";
-  const mine = PLAN.free_access ? "Your account has free access to everything." : PLAN.plan === "life" ? "You have Pro for life. Thank you." : PLAN.plan === "month" ? `You have monthly Pro. ${PLAN.ending ? "It ends" : "Next renewal"} around <b>${fmt(PLAN.until - 86400)}</b>.` : `Free uses left: <b>${PLAN.left.cutoff}</b> upcoming or live tournament${PLAN.left.cutoff === 1 ? "" : "s"}, <b>${PLAN.left.rotation}</b> rotation match${PLAN.left.rotation === 1 ? "" : "es"}.`;
-  const canBuy = !PLAN.free_access && PLAN.plan !== "life";
-  box.innerHTML = `${note ? `<div class="card">${note}</div>` : ""}<div class="card">${mine}${PLAN.plan === "month" && !PLAN.ending ? ' <button class="sec" id="pcancel">Cancel renewal</button>' : ""}<p class="small err" id="pmsg" role="alert"></p></div>
-    ${canBuy ? `<label class="agree"><input type="checkbox" id="pagree"><span class="small">I agree to the <a href="#/terms">Terms</a>. I am 18 or older, or my parent or guardian has agreed and is paying. I want access immediately and understand that <b>there are no refunds</b>, and that I give up any cancellation period where the law allows that.</span></label>
-    <div class="chips" style="margin-bottom:16px">${PLAN.plan === "month" ? "" : `<button data-buy="month">Pro monthly · ${money(PLAN.prices.month)}</button>`}<button data-buy="life">Pro for life · ${money(PLAN.prices.life)} once</button></div>` : ""}
-    ${trialCard()}`;
-  $$("#planbox [data-buy]").forEach(b => b.onclick = () => toStripe(b, "/api/checkout", { plan: b.dataset.buy, agree: $("#pagree").checked }, $("#pmsg")));
+  const open = signed && PLAN.paywall;
+  const have = !signed ? "" : PLAN.free_access ? "all" : PLAN.plan || (PLAN.pro ? "all" : "free");
+  const buyable = id => open && id !== "free" && !["all", "life"].includes(have) && have !== id;
+  const cta = id => {
+    if (!signed) return "Sign in to start";
+    if (have === id) return "Your plan";
+    if (id === "free") return have === "free" ? "Your plan" : "Included";
+    if (!PLAN.paywall) return "Opening soon";
+    if (!buyable(id)) return "Included";
+    return id === "month" ? "Get monthly →" : "Get lifetime →";
+  };
+  const status = !signed ? "Start free. Upgrade when you want everything." : !PLAN.paywall ? "Payments are not open yet. Everything is unlocked for now, except Droplab, which is by invitation."
+    : arg === "thanks" && !PLAN.pro ? "Thank you. Your payment is being confirmed; this page updates in a few seconds."
+    : PLAN.free_access ? "Your account has free access to everything." : have === "life" ? "You have Pro for life. Thank you."
+    : have === "month" ? `You have monthly Pro. ${PLAN.ending ? "It ends" : "Next renewal"} around <b>${fmt(PLAN.until - 86400)}</b>.`
+    : `Free uses left: <b>${PLAN.left.cutoff}</b> tournament${PLAN.left.cutoff === 1 ? "" : "s"} and <b>${PLAN.left.rotation}</b> rotation match${PLAN.left.rotation === 1 ? "" : "es"}.`;
+  const anyBuy = buyable("month") || buyable("life");
+  box.innerHTML = `<header class="pro-head"><h1>Choose your plan</h1><p>${status}</p>${note ? `<p><b>${esc(note)}</b></p>` : ""}</header>
+    <div class="pro-cards">${PRO_CARDS.map(c => `<button type="button" class="pcard ${c.tag ? "best" : ""} ${have === c.id ? "mine" : ""}" data-plan="${c.id}">
+      ${c.tag ? `<span class="ptag">${c.tag}</span>` : ""}<span class="pname">${c.name}</span><span class="price">${c.price}<small>${c.per}</small></span>
+      <span class="pts">${c.points.map(p => `<span>${p}</span>`).join("")}</span><span class="pgo">${cta(c.id)}</span></button>`).join("")}</div>
+    ${anyBuy ? `<label class="agree"><input type="checkbox" id="pagree"><span>I agree to the <a href="#/terms">Terms</a> and am 18+ (or my parent or guardian agrees and is paying). Access starts now and <b>payments are not refunded</b>; where the law allows, I give up any cancellation period.</span></label>` : ""}
+    <p class="err pro-msg" id="pmsg" role="alert"></p>
+    ${have === "month" && !PLAN.ending ? '<p class="pro-msg"><button class="sec" id="pcancel">Cancel renewal</button></p>' : ""}
+    ${trialCard()}
+    <p class="pro-fine">Prices in US dollars; checkout may show your own currency and adds tax where it applies. Purchases are sold through Link, Stripe's checkout service, which is the seller of record. FNCS Lab gives no refunds, except where the law requires one. Free uses are one set per person, network and browser.</p>`;
+  $$("#planbox [data-plan]").forEach(b => b.onclick = () => {
+    const id = b.dataset.plan, msg = $("#pmsg");
+    msg.textContent = "";
+    if (!signed) { const g = $(".pg [data-google], .pg .gslot, .pg-cta") || $(".pg section:last-of-type"); if (g) g.scrollIntoView({ behavior: "smooth", block: "center" }); else location.hash = "#/"; return; }
+    if (id === "free") { location.hash = "#/"; return; }
+    if (!PLAN.paywall) { msg.textContent = "Payments are not open yet."; return; }
+    if (!buyable(id)) { msg.textContent = "Your account already has this."; return; }
+    const box = $("#pagree");
+    if (!box.checked) {
+      const l = box.closest("label"); l.classList.remove("nudge"); void l.offsetWidth; l.classList.add("nudge");
+      msg.textContent = "Tick the box to agree first, then press the plan again."; box.focus(); return;
+    }
+    leaveFor(b, "/api/checkout", { plan: id, agree: true }, msg, "https://checkout.stripe.com/");
+  });
   if ($("#pcancel")) $("#pcancel").onclick = async e => {
     if (e.target.dataset.sure !== "1") { e.target.dataset.sure = "1"; e.target.textContent = "Press again to cancel renewal"; return; }
     e.target.disabled = true;
@@ -85,5 +132,5 @@ async function plansPanel(arg) {
     if (r.ok) plansPanel(); else { e.target.disabled = false; $("#pmsg").textContent = r.error || "Could not cancel."; }
   };
   bindTrial();
-  if (note) setTimeout(() => { if ($("#planbox") && location.hash === "#/plans/" + arg) plansPanel(arg); }, 4000);
+  if (arg === "thanks" && PLAN.paywall && !PLAN.pro) setTimeout(() => { if ($("#planbox") && location.hash === "#/plans/thanks") plansPanel(arg); }, 4000);
 }

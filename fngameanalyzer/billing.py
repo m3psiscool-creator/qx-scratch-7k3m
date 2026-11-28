@@ -1,4 +1,9 @@
-"""Stripe: Checkout for Pro (monthly or one-time), the card check before a Droplab trial, and the webhook.
+"""Stripe: Checkout for Pro (monthly or one-time) and the webhook.
+
+Sales go through Stripe Managed Payments: Link (a Stripe company) is the seller of record, so it adds, files and pays
+every sales tax and VAT, sends the receipts and handles payment questions and disputes. It must be activated in the
+Stripe Dashboard (Settings, Managed Payments) and each product needs an eligible tax code; until then Stripe refuses
+the checkout and the reason shows on /admin.
 
 Needs the Vercel env var STRIPE_SECRET_KEY (typed into Vercel by the owner). The webhook's signing secret comes from
 STRIPE_WEBHOOK_SECRET if set; otherwise switching paid plans on creates the webhook in Stripe and keeps the secret in
@@ -14,7 +19,7 @@ import requests
 from . import paywall, storage
 
 API = "https://api.stripe.com/v1/"
-VERSION = "2025-09-30.clover"   # pinned: branding_settings needs it, and answers keep one shape
+VERSION = "2026-04-22.dahlia"   # pinned: Managed Payments and branding_settings need it, and answers keep one shape
 SITE = "https://fncslab.com/"
 ICON = SITE + "brand/icon.png"
 # how Stripe's pages look: the site's dark theme (tokens at the top of web/style.css)
@@ -27,6 +32,9 @@ EVENTS = ("checkout.session.completed", "checkout.session.async_payment_succeede
           "customer.subscription.deleted", "charge.refunded", "charge.dispute.created")
 TAX_CODE = "txcd_10103000"   # software as a service, personal use
 GRACE = 86400
+# The products in the Stripe account (made 27 Nov 2026); their amounts must equal paywall.PRICES. A mode without an
+# entry (test keys) sells with a price described in the request.
+PRICE_IDS = {"live": {"month": "price_1UgdVFBjvEEArfsM85MuyXeU", "life": "price_1UgdVGBjvEEArfsMpJWskARb"}}
 
 
 def _key():
@@ -67,7 +75,8 @@ def _call(method, path, data=None):
 
 def _session(data):
     """A Checkout page in the site's look. If Stripe rejects the styling, sell with the plain page rather than not at all
-    (the reason stays visible on /admin)."""
+    (the reason stays visible on /admin). Managed Payments is never dropped: without it we would be the seller and owe
+    the taxes ourselves."""
     try:
         return _call("POST", "checkout/sessions", {**data, **LOOK})["url"]
     except ValueError:
@@ -116,7 +125,7 @@ def checkout(user, plan, agreed):
     meta = {"metadata[sub]": user["sub"], "metadata[plan]": plan}
     data = {"mode": "subscription" if plan == "month" else "payment", "client_reference_id": user["sub"],
             "success_url": SITE + "#/plans/thanks", "cancel_url": SITE + "#/plans",
-            "custom_text[submit][message]": f"By paying you agree to the Terms at {SITE}terms. All sales are final: no refunds, except where the law requires one.",
+            "managed_payments[enabled]": "true",
             **meta}
     if pro.get("customer"):
         data["customer"] = pro["customer"]
@@ -129,26 +138,13 @@ def checkout(user, plan, agreed):
         data["payment_intent_data[description]"] = "FNCS Lab Pro, lifetime"
         if not pro.get("customer"):
             data["customer_creation"] = "always"
-    if paywall.settings().get("tax"):
-        data["automatic_tax[enabled]"] = "true"
-        if pro.get("customer"):
-            data["customer_update[address]"] = "auto"
+    listed = PRICE_IDS.get(mode(), {}).get(plan)
+    if listed:
+        try:
+            return _session({**data, "line_items[0][quantity]": 1, "line_items[0][price]": listed})
+        except ValueError:
+            pass   # the price was archived or this key may not use it: sell with the price built here
     _price(data, plan)
-    return _session(data)
-
-
-def card_check(user, net, dev):
-    """Stripe's page that saves a card without charging it: one trial per card."""
-    if not (paywall.on() and configured()):
-        raise ValueError("Trials are not open yet.")
-    why = paywall.trial_blocked(user, paywall.account(user["sub"]), net, dev)
-    if why:
-        raise ValueError(why)
-    data = {"mode": "setup", "currency": "usd", "payment_method_types[0]": "card", "client_reference_id": user["sub"],
-            "success_url": SITE + "#/plans/card", "cancel_url": SITE + "#/plans", "metadata[sub]": user["sub"],
-            "custom_text[submit][message]": "Nothing is charged. The card is only used to limit the free trial to one per person."}
-    if user.get("email"):
-        data["customer_email"] = user["email"]
     return _session(data)
 
 
@@ -214,13 +210,6 @@ def _paid_once(session, sub):
         _call("POST", "subscriptions/" + old["sub_id"], {"cancel_at_period_end": "true"})   # never bill monthly after a lifetime purchase
 
 
-def _card(session, sub):
-    intent = _call("GET", "setup_intents/" + session["setup_intent"], {"expand[]": "payment_method"})
-    fp = (((intent.get("payment_method") or {}).get("card")) or {}).get("fingerprint")
-    if fp:
-        paywall.update(sub, lambda r: r.update(card=hashlib.sha256(fp.encode()).hexdigest()[:32]))
-
-
 def _block(charge_id):
     """Money taken back (refund or dispute): Pro ends."""
     ch = _call("GET", "charges/" + charge_id)
@@ -235,9 +224,7 @@ def handle(event):
         sub = (o.get("metadata") or {}).get("sub")
         if not sub:
             return
-        if o.get("mode") == "setup":
-            _card(o, sub)
-        elif o.get("payment_status") == "paid":
+        if o.get("payment_status") == "paid":
             if o.get("mode") == "subscription":
                 _sync_subscription(o["subscription"])
             elif (o.get("metadata") or {}).get("plan") == "life":
@@ -252,14 +239,14 @@ def handle(event):
 
 def admin_status():
     s = paywall.settings()
-    return {"on": bool(s.get("on")), "tax": bool(s.get("tax")), "key": bool(_key()), "webhook": configured(), "mode": mode(),
+    return {"on": bool(s.get("on")), "key": bool(_key()), "webhook": configured(), "mode": mode(),
             "last_error": storage.kv_get("stripe_error")}
 
 
-def admin_set(on=None, tax=None):
+def admin_set(on=None):
     if on:
         if not _key():
             raise ValueError("Add STRIPE_SECRET_KEY in Vercel and redeploy first.")
         connect_webhook()
-    paywall.set_settings(on=on, tax=tax)
+    paywall.set_settings(on=on)
     return admin_status()

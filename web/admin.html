@@ -72,7 +72,8 @@ pre{background:var(--sf2);border-radius:12px;padding:12px;font-size:.78rem;overf
     <p class="small">1. Add your own account under "Free access" below.<br>
     2. Switch paid plans on. If Stripe has no webhook for this site yet, it is created for you.<br>
     3. In test mode, buy Pro with a test card from a second account before using live keys.</p>
-    <div class="row" style="margin-top:10px"><button id="pwon">Switch paid plans on</button><button class="sec" id="pwtax">Collect sales tax: off</button></div>
+    <div class="row" style="margin-top:10px"><button id="pwon">Switch paid plans on</button></div>
+    <p class="small" style="margin-top:8px">Taxes: Stripe Managed Payments handles them (activate it in Stripe under Settings, Managed Payments).</p>
     <p id="pwmsg" class="small" style="margin-top:8px"></p>
   </div>
 
@@ -171,11 +172,9 @@ function pwShow(d){
   PW=d; m.className="small bad"; m.textContent=d.last_error?"Last Stripe error ("+new Date(d.last_error.at*1000).toLocaleString()+"): "+d.last_error.message:"";
   $("#pwstate").textContent=(d.on?"Paid plans are ON.":"Paid plans are OFF: everything is open.")+" Stripe: "+(d.key?(d.mode||"unknown")+" mode key, webhook "+(d.webhook?"connected.":"not created yet."):"no key.");
   $("#pwon").textContent=d.on?"Switch paid plans off":"Switch paid plans on";
-  $("#pwtax").textContent="Collect sales tax: "+(d.tax?"on":"off");
 }
 const pwSet=async body=>pwShow(await api("/api/admin/paywall",{method:"POST",body:JSON.stringify(body)}));
 $("#pwon").onclick=e=>act(e.target,async()=>{if(PW)await pwSet({on:!PW.on})});
-$("#pwtax").onclick=e=>act(e.target,async()=>{if(PW)await pwSet({tax:!PW.tax})});
 async function start(){const d=await load();if(d){pwShow(await api("/api/admin/paywall"));dlShow(await api("/api/admin/droplab"));dcShow(await api("/api/admin/discord"))}}
 start();
 </script></body></html>

@@ -15,7 +15,7 @@ const wStr = (s) => {
 };
 
 export async function getLinks(session, key = process.env.ADMIN_KEY, maxMs = 0) {
-  const r = await fetch(`${SITE}/api/admin/replay?session=${session}${maxMs ? `&max_ms=${maxMs}` : ''}`, { headers: { 'x-admin-key': key } });
+  const r = await fetch(`${SITE}/api/admin/replay?session=${session}${maxMs ? `&max_ms=${maxMs}` : ''}`, { headers: { 'x-admin-key': key }, signal: AbortSignal.timeout(60000) });
   const j = await r.json();
   if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
   return j;
@@ -32,9 +32,12 @@ async function pool(items, size, fn) {
 
 async function fetchBuf(url, tries = 4) {
   for (let t = 0; t < tries; t++) {
-    const r = await fetch(url);
-    if (r.ok) return Buffer.from(await r.arrayBuffer());
-    if (r.status !== 429 && r.status < 500) throw new Error(`download ${r.status}`);
+    let r;
+    try {
+      r = await fetch(url, { signal: AbortSignal.timeout(60000) });
+      if (r.ok) return Buffer.from(await r.arrayBuffer());
+    } catch (e) { r = null; }   // stalled or dropped: try again
+    if (r && r.status !== 429 && r.status < 500) throw new Error(`download ${r.status}`);
     await new Promise((res) => setTimeout(res, 1000 * (t + 1)));
   }
   throw new Error('download failed');

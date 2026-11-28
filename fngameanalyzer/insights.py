@@ -2,7 +2,7 @@
 import statistics
 import time
 
-from . import auth, classify, config, rules, service, storage
+from . import auth, classify, config, earnings, rules, service, storage
 from .epic_api import Epic
 
 STD_RANKS = [1, 10, 35, 50, 100, 250, 500, 1000, 2000, 5000, 10000]
@@ -183,11 +183,11 @@ def player_search(q):
     return [{"id": i, "name": n, "events": counts.get(i, 0)} for i, n in hits]
 
 
-def top_players(category=None, limit=50):
-    """Players ranked by average finishing share of the field (needs >= 3 events), computed in SQL."""
-    rows = storage.top_players_sql(limit, category)
-    names = _name_map([r["id"] for r in rows])
-    return [{**r, "name": names.get(r["id"], r["id"][:8])} for r in rows]
+def top_earners(period="season"):
+    """Players ranked by total listed prize money in the season, the chapter or everything stored."""
+    out = earnings.top(period)
+    names = _name_map([r["id"] for r in out["players"]])
+    return {**out, "players": [{**r, "name": names.get(r["id"], r["id"][:8])} for r in out["players"]]}
 
 
 # ---------------------------------------------------------------- FNCS tracker

@@ -72,13 +72,10 @@ class Uses(Base):
 
 
 class Trial(Base):
-    def card(self, user, fp):
-        paywall.update(user["sub"], lambda r: r.update(card=fp))
+    def discord(self, user, who):
+        paywall.update(user["sub"], lambda r: r.update(discord=who))
 
-    def test_needs_card_then_runs_a_day(self):
-        with self.assertRaises(PermissionError):
-            paywall.start_trial(ME, NET, DEV)
-        self.card(ME, "f1")
+    def test_runs_a_day_once_without_any_payment_details(self):
         end = paywall.start_trial(ME, NET, DEV)
         self.assertAlmostEqual(end, time.time() + 86400, delta=5)
         self.assertEqual(paywall.droplab_until(ME), end)
@@ -86,13 +83,29 @@ class Trial(Base):
         with self.assertRaises(PermissionError):
             paywall.start_trial(ME, NET2, DEV2)
 
-    def test_no_second_trial_by_network_browser_or_card(self):
-        self.card(ME, "f1")
+    def test_no_second_trial_by_network_browser_or_discord(self):
+        self.discord(ME, "d1")
         paywall.start_trial(ME, NET, DEV)
-        for fp, net, dev in (("f2", NET, DEV2), ("f2", NET2, DEV), ("f1", NET2, DEV2)):
-            self.card(OTHER, fp)
+        for who, net, dev in (("d2", NET, DEV2), ("d2", NET2, DEV), ("d1", NET2, DEV2)):
+            self.discord(OTHER, who)
             with self.assertRaises(PermissionError):
                 paywall.start_trial(OTHER, net, dev)
+
+    def test_discord_required_once_set_up(self):
+        from fngameanalyzer import discordid
+        with mock.patch.dict(os.environ, {"DISCORD_CLIENT_ID": "1", "DISCORD_CLIENT_SECRET": "test-only"}):
+            with self.assertRaises(PermissionError):
+                paywall.start_trial(ME, NET, DEV)
+            state = discordid.link(ME).split("state=")[1]
+            old = str((int((time.time() - 90 * 86400) * 1000) - 1420070400000) << 22)
+            new = str((int((time.time() - 86400) * 1000) - 1420070400000) << 22)
+            with mock.patch.object(discordid, "_fetch_id", return_value=old):
+                with self.assertRaises(ValueError):
+                    discordid.connect(OTHER, "c", state)   # someone else's approval link
+                discordid.connect(ME, "c", state)
+            with mock.patch.object(discordid, "_fetch_id", return_value=new), self.assertRaises(ValueError):
+                discordid.connect(ME, "c", state)
+            self.assertTrue(paywall.start_trial(ME, NET, DEV))
 
     def test_ends(self):
         self.kv["pw:acct:1"] = {"trial": {"start": int(time.time()) - 86401}}
@@ -146,7 +159,9 @@ class Stripe(Base):
             billing.checkout(ME, "month", True)
         data = call.call_args[0][2]
         self.assertEqual((data["mode"], data["line_items[0][price_data][unit_amount]"], data["metadata[sub]"]), ("subscription", 500, "1"))
+        self.assertEqual(data["managed_payments[enabled]"], "true")   # Stripe is the seller and handles the taxes
         self.assertNotIn("automatic_tax[enabled]", data)
+        self.assertFalse([k for k in data if k.startswith("custom_text")])   # Managed Payments refuses it
         self.assertEqual(data["branding_settings[display_name]"], "FNCS Lab")
 
     def test_checkout_survives_rejected_styling(self):
@@ -160,6 +175,25 @@ class Stripe(Base):
         with mock.patch.object(billing, "_call", stripe):
             self.assertTrue(billing.checkout(ME, "life", True))
         self.assertEqual(len(sent), 2)
+        self.assertEqual(sent[1]["managed_payments[enabled]"], "true")
+
+    def test_live_checkout_uses_the_listed_price_or_builds_one(self):
+        sent, refuse = [], []
+
+        def stripe(method, path, data=None):
+            sent.append(data)
+            if refuse and "line_items[0][price]" in data:
+                raise ValueError("no such price")
+            return {"url": "https://checkout.stripe.com/x"}
+        with mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": "sk_live_x"}), mock.patch.object(billing, "_call", stripe):
+            billing.checkout(ME, "life", True)
+            self.assertEqual(sent[-1]["line_items[0][price]"], billing.PRICE_IDS["live"]["life"])
+            self.assertNotIn("line_items[0][price_data][unit_amount]", sent[-1])
+            refuse.append(True)
+            self.assertTrue(billing.checkout(ME, "life", True))
+        self.assertEqual(sent[-1]["line_items[0][price_data][unit_amount]"], 5000)
+        self.assertNotIn("line_items[0][price]", sent[-1])
+        self.assertEqual(paywall.PRICES, {"month": 500, "life": 5000})   # the listed prices were made with these
 
     def test_cannot_switch_on_without_stripe(self):
         with mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": ""}):

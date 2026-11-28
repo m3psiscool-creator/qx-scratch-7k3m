@@ -22,24 +22,66 @@ async function checkSession() {
   try { const r = await fetch("/api/auth/me", { headers: { authorization: "Bearer " + SESSION.token } }); if (r.status === 401) signOut(); } catch (e) { /* offline: keep */ }
 }
 
-let GCFG = null;
-function loadScriptOnce(src) { return new Promise((ok, no) => { if ($(`script[src="${src}"]`)) return ok(); const s = document.createElement("script"); s.src = src; s.async = true; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+const SCRIPTS = {};
+// one shared promise per script: a second caller waits for the same load instead of assuming it has finished
+function loadScriptOnce(src) {
+  return SCRIPTS[src] || (SCRIPTS[src] = new Promise((ok, no) => {
+    const s = document.createElement("script");
+    const fail = () => { clearTimeout(late); s.remove(); delete SCRIPTS[src]; no(new Error("could not load " + src)); };
+    const late = setTimeout(fail, 12000);
+    s.src = src; s.async = true; s.onload = () => { clearTimeout(late); ok(); }; s.onerror = fail; document.head.appendChild(s);
+  }));
+}
+
+let GREADY = null;
+function googleReady() {
+  return GREADY || (GREADY = (async () => {
+    const c = await j("/api/auth/config");
+    if (c.error) throw new Error(c.error);
+    if (!c.google_client_id) throw new Error("unset");
+    await loadScriptOnce("https://accounts.google.com/gsi/client");
+    google.accounts.id.initialize({ client_id: c.google_client_id, callback: onGoogle });
+  })().catch(e => { GREADY = null; throw e; }));   // a failed attempt is never remembered: the next one starts over
+}
+function signinMessage(text) {
+  const m = $("#lp-msg"); if (m) m.textContent = text;
+  const top = $("#topin"); if (!top) return;
+  let box = $("#topmsg");
+  if (!box) { box = document.createElement("div"); box.id = "topmsg"; box.setAttribute("role", "alert"); box.onclick = () => box.remove(); top.appendChild(box); }
+  box.textContent = text;
+}
+async function onGoogle(resp) {
+  try {
+    const r = await fetch("/api/auth/google", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ credential: resp.credential }) });
+    const d = await r.json();
+    if (d.token) { const box = $("#topmsg"); if (box) box.remove(); setSession(d); } else signinMessage(d.error || "Sign-in failed. Try again.");
+  } catch (e) { signinMessage("Sign-in failed. Check your connection and try again."); }
+}
+// browsers built into other apps: Google refuses to sign people in there
+const IN_APP = /Discord|Instagram|FBAN|FBAV|TikTok|musical_ly|Snapchat|Line\/|; wv\)/i.test(navigator.userAgent);
+const GHELP = IN_APP ? "Google sign-in does not work inside this app. Open fncslab.com in Chrome or Safari."
+  : "Google sign-in did not load. Allow accounts.google.com in your ad blocker, or try another browser.";
+
+// every .gslot gets Google's own button, drawn visibly: the one in the top bar and the ones on the page
 async function googleSlots() {
-  const slots = $$(".gslot"); if (!slots.length) return;
-  if (!GCFG) { try { GCFG = await j("/api/auth/config"); } catch (e) { GCFG = {}; } }
-  if (!GCFG.google_client_id) { slots.forEach(s => { s.innerHTML = '<div class="lp-note">Google sign-in is being set up. Check back soon.</div>'; }); return; }
-  try { await loadScriptOnce("https://accounts.google.com/gsi/client"); } catch (e) { slots.forEach(s => { s.innerHTML = '<div class="lp-note">Could not reach Google. Check your connection and reload.</div>'; }); return; }
-  google.accounts.id.initialize({
-    client_id: GCFG.google_client_id,
-    callback: async resp => {
-      const r = await fetch("/api/auth/google", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ credential: resp.credential }) });
-      const d = await r.json();
-      if (d.token) setSession(d); else { const m = $("#lp-msg"); if (m) m.textContent = d.error || "Sign-in failed."; }
-    },
-  });
-  slots.forEach(s => {
-    s.innerHTML = '<div class="gbtn"><span class="gface"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>Continue with Google</span><div class="ghit"></div></div>';
-    google.accounts.id.renderButton(s.querySelector(".ghit"), { type: "standard", theme: "filled_black", size: "large", text: "continue_with", width: 280 });
+  if (sessionOk()) return;
+  const look = getComputedStyle(document.documentElement).colorScheme.includes("dark") ? "filled_black" : "outline";
+  const todo = () => $$(".gslot").filter(s => s.dataset.look !== look);
+  todo().filter(s => !s.dataset.look && !("top" in s.dataset)).forEach(s => { s.innerHTML = '<div class="lp-note">Loading Google sign-in…</div>'; });
+  try { await googleReady(); } catch (e) {
+    const why = e.message === "unset" ? "Google sign-in is being set up. Check back soon." : GHELP;
+    todo().forEach(s => {
+      if ("top" in s.dataset) { s.innerHTML = '<button type="button" class="btn">Sign in</button>'; s.firstChild.onclick = async () => { signinMessage("Loading Google sign-in…"); try { await googleReady(); const box = $("#topmsg"); if (box) box.remove(); googleSlots(); } catch (x) { signinMessage(why); } }; }
+      else { s.innerHTML = `<div class="lp-note">${why} <button type="button" class="btn">Try again</button></div>`; s.querySelector("button").onclick = googleSlots; }
+    });
+    return;
+  }
+  todo().forEach(s => {
+    const top = "top" in s.dataset, box = document.createElement("div");
+    s.dataset.look = look; s.innerHTML = ""; s.appendChild(box);
+    google.accounts.id.renderButton(box, top ? { type: "standard", theme: look, size: "medium", text: "signin", shape: "pill" }
+      : { type: "standard", theme: look, size: "large", text: "continue_with", shape: "pill", width: 280 });
+    if (IN_APP && !top) s.insertAdjacentHTML("beforeend", `<div class="lp-note">${GHELP}</div>`);
   });
 }
 

@@ -133,7 +133,6 @@
   // the in-game compass: the map is north up, so north is up the screen, east is right
   const heading = (a, b) => (Math.round(Math.atan2(b.x - a.x, a.y - b.y) * 180 / Math.PI) + 360) % 360;
   const facing = (h) => DIRS[Math.round(h / 45) % 8];
-  const below = (height, across) => Math.round(Math.atan2(Math.max(0, height), Math.max(0, across)) * 180 / Math.PI);
   const m = (v) => `${Math.round(v / 100)} m`;
 
   // ---- drawing ----
@@ -172,7 +171,7 @@
   function at(f, s) {
     const step = f.path.find((p) => p.s >= s) || f.path[f.path.length - 1], p = along(f, s);
     const above = step.z - surface(p.x, p.y), left = f.D - s;
-    return { p, s, z: step.z, phase: step.phase, above, left, look: below(step.z - surface(f.to.x, f.to.y), left) };
+    return { p, s, z: step.z, phase: step.phase, above, left };
   }
 
   function compass(h) {   // a compass strip like the game's, centred on the heading to hold
@@ -213,7 +212,7 @@
       let prev = f.from;
       for (let i = 0; i < f.path.length; i += 2) { const p = along(f, f.path[i].s); line(prev, p, COLORS[f.path[i].phase], 4); prev = p; }
       line(prev, f.to, COLORS.final, 4);
-      dot(f.from, '#fff', 7, `Jump: ${heading(f.from, f.to)}° · ${f.angle}° down`, -16);
+      dot(f.from, '#fff', 7, `Jump: compass ${heading(f.from, f.to)}°`, -16);
       if (f.mark.deploy) dot(f.mark.deploy, COLORS.glide, 7, scrub === null ? 'Deploy' : '', 14);
       if (f.mark.cut) { const a = toScreen(f.mark.cut), b = toScreen(f.mark.deploy || f.mark.cut); dot(f.mark.cut, COLORS.cut, 7, scrub !== null || Math.hypot(a.x - b.x, a.y - b.y) < 34 ? '' : 'Cut', -14); }
     }
@@ -222,7 +221,7 @@
     if (f && scrub !== null) {
       const s = at(f, scrub), q = toScreen(s.p);
       ctx.beginPath(); ctx.arc(q.x, q.y, 8, 0, 7); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
-      pill(q.x + 14, q.y + 26, `${PHASES[s.phase]} · ${m(s.above)} up · ${m(s.left)} to go · target ${s.look}° down`, COLORS[s.phase]);
+      pill(q.x + 14, q.y + 26, `${PHASES[s.phase]} · ${m(s.above)} up · ${m(s.left)} to go`, COLORS[s.phase]);
     }
   }
 
@@ -247,38 +246,53 @@
     g.fillText(`${Math.round(top / 100)} m`, 12, 12); g.textAlign = 'right'; g.fillText(`${Math.round(f.D / 100)} m across`, w - 12, h - 5); g.textAlign = 'left';
   }
 
-  // ---- panel ----
-  function diveName(f) { return f.fall >= 5990 ? 'Dive straight down' : f.fall > 4500 ? 'Steep dive' : f.fall > 4000 ? 'Full forward dive' : 'Flat dive'; }
-  function stats(f) {
-    const h = heading(f.from, f.to), see = below(Droplab.M.busZ - surface(f.to.x, f.to.y), f.D);
-    const card = (label, value, note) => `<div class="stat"><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`;
-    return `<div class="stats">
-      ${card('Look (compass)', `<i class="needle" style="transform:rotate(${h}deg)">↑</i>${h}°`, `${facing(h)} · hold this heading`)}
-      ${card('Dive angle', `${f.angle}°`, `below level · ${diveName(f).toLowerCase()}`)}
-      ${card('Target at jump', `${see}°`, 'below level, where it is')}
-      ${card('Time from “Bus in”', `${f.total.toFixed(1)} s`, `${m(f.D)} across`)}
-    </div>`;
+  // ---- panel: how to use the planner, then how to fly the drop. The only angle it talks about is the compass heading ----
+  // how to hold the skydive, from the fall speed the plan uses
+  function diveWords(f) {
+    if (f.fall >= 5990) return ['Dive straight down', 'Look straight down and let yourself drop. Do not push forward.'];
+    if (f.fall > 4500) return ['Dive steeply', 'Hold forward and look mostly down, so you fall fast while still moving toward the target.'];
+    if (f.fall > 4000) return ['Dive forward', 'Hold forward and dive as steeply as you can without losing forward speed.'];
+    return ['Stretch the dive', 'Hold forward and keep the dive shallow, so you fall slowly and travel as far as possible.'];
   }
-  // the drop as a flight table: one row per moment, the same three numbers in the same columns
-  function steps(f) {
-    const k = f.mark, rows = [], ground = surface(f.to.x, f.to.y);
-    const row = (c, key, name, note, out, up, z) => rows.push(
-      `<tr data-step="${key}" style="--c:${c}"><th scope="row"><button>${name}</button><small>${note}</small></th>` +
-      `<td>${Math.round(out / 100)}</td><td>${Math.round(up / 100)}</td><td>${below(z - ground, out)}°</td></tr>`);
-    const jumpUp = Droplab.M.busZ - surface(f.from.x, f.from.y);
-    row('#fff', 'from', 'Jump', `${f.busTime.toFixed(1)} s after “Bus in”`, f.D, jumpUp, Droplab.M.busZ);
-    if (k.deploy) row(COLORS.glide, 'deploy', 'Glider', f.openAt && f.openAt > Droplab.M.autoOpen ? 'open it yourself' : 'opens by itself', k.deploy.left, k.deploy.above, k.deploy.z);
-    if (k.cut) { const wait = k.cut.t - k.open.t; row(COLORS.cut, 'cut', 'Cut', wait < 0.2 ? 'as soon as it is open' : `after ${wait.toFixed(1)} s of gliding`, k.cut.left, k.cut.above, k.cut.z); }
-    if (k.redeploy) row(COLORS.final, 'redeploy', 'Reopen', 'happens by itself', k.redeploy.left, k.redeploy.above, k.redeploy.z);
-    return `<table class="plan"><thead><tr><th scope="col">When</th><th scope="col">Out<i>m</i></th><th scope="col">Height<i>m</i></th><th scope="col">Target<i>down</i></th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+  const secs = (t) => (t < 0.5 ? 'right away' : `${t.toFixed(1)} seconds`);
+  const list = (items) => `<ol class="howto">${items.map(([key, color, title, text]) =>
+    `<li${key ? ` data-step="${key}"` : ''} style="--c:${color}">${key ? `<button>${title}</button>` : `<b>${title}</b>`}<p>${text}</p></li>`).join('')}</ol>`;
+  function intro() {
+    return '<h2>How to use Droplab</h2>' + list([
+      [null, '#ef4444', 'Pick your landing spot', 'Click the exact place on the map where you want to land.'],
+      [null, BUS, 'Mark where the bus starts', 'Open the map in your match. Click the first point on the bus route where you are able to jump.'],
+      [null, BUS, 'Mark where the bus ends', 'Click the end of the route. Your plan appears here.'],
+      [null, '#a78bfa', 'Fine-tune', 'Drag the target or either end of the bus line to adjust. Scroll or pinch to zoom, drag the map to move it. Redraw bus keeps your target; Start over clears everything.'],
+    ]);
+  }
+  function guide(f) {
+    const h = heading(f.from, f.to), k = f.mark, [dive, how] = diveWords(f), steps = [];
+    const away = (p) => `about <b>${m(p.left)}</b> from the target`;
+    steps.push([null, '#a78bfa', 'Before the match starts', `Put a map marker on your landing spot. Your compass heading for this drop is <b class="hdg">${h}° (${facing(h)})</b>.`]);
+    steps.push(['from', '#fff', 'Jump', `Start counting when the bus reaches <b>Bus in</b>, the moment you are first able to jump. Jump ${f.busTime < 0.5 ? '<b>right away</b>' : `after <b>${secs(f.busTime)}</b>`}.`]);
+    steps.push([null, '#ef4444', `Turn to ${h}°`, `Turn until your compass reads <b>${h}°</b>, matching the red arrow at the top of this map. Keep that heading all the way down.`]);
+    steps.push([null, COLORS.dive, dive, how]);
+    if (k.deploy) {
+      const own = f.openAt && f.openAt > Droplab.M.autoOpen;
+      steps.push(['deploy', COLORS.glide, own ? 'Open your glider' : 'Let the glider open',
+        own ? `Press your glider button when you are about <b>${m(k.deploy.above)}</b> above the ground, ${away(k.deploy)}. Do not wait for it to open by itself.`
+          : `Press nothing. It pulls out by itself about <b>${m(k.deploy.above)}</b> above the ground, ${away(k.deploy)}.`]);
+    }
+    if (k.cut) {
+      const wait = k.cut.t - k.open.t;
+      steps.push(['cut', COLORS.cut, 'Cut the glider', `${wait < 0.2 ? 'As soon as it is fully open' : `Glide for <b>${secs(wait)}</b> after it is fully open, then`}${wait < 0.2 ? ',' : ''} press your glider button again to close it. That is about <b>${m(k.cut.above)}</b> above the ground, ${away(k.cut)}.`]);
+    }
+    if (k.redeploy) steps.push(['redeploy', COLORS.final, 'Land', `Keep holding your heading. The glider reopens by itself about <b>${m(k.redeploy.above)}</b> above the ground. Steer onto your marker.`]);
+    else steps.push([null, COLORS.final, 'Land', 'Keep holding your heading and steer onto your marker.']);
+    return `<h2>How to fly this drop</h2><p class="sum">You touch down about <b>${f.total.toFixed(1)} s</b> after <b>Bus in</b>, ${m(f.D)} from where you jump. Click a coloured step to see it on the map.</p>${list(steps)}`;
   }
   function render() {
     const f = flights[0];
-    let html = '';
+    let html;
     if (f) {
-      html = stats(f) + steps(f);
+      html = guide(f);
       if (surface(target.x, target.y) <= 0) html += '<p class="warn">The target is in the water.</p>';
-    } else if (target && bus.length === 2) html = '<p class="warn">That target cannot be reached from this bus route.</p>';
+    } else html = (target && bus.length === 2 ? '<p class="warn">That target cannot be reached from this bus route. Move the target or redraw the bus.</p>' : '') + intro();
     $('result').innerHTML = html;
     $('extra').hidden = !f;
     drawProfile(); draw();
@@ -382,7 +396,7 @@
   $('result').addEventListener('click', (e) => {
     const b = e.target.closest('[data-step]'), f = flights[0]; if (!b || !f) return;
     const key = b.dataset.step, mark = f.mark[key];
-    scrub = mark ? mark.s : key === 'dive' && f.mark.deploy ? f.mark.deploy.s / 2 : 0;
+    scrub = mark ? mark.s : 0;
     const p = frac(along(f, scrub)); centre(p.x, p.y, Math.max(view.z, 6)); drawProfile();
   });
 

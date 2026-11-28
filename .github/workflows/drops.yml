@@ -57,15 +57,17 @@ jobs:
             [ "$SECONDS" -ge "$budget" ] && break
             tried=$((tried+1))
             rc=0
-            STOP_AFTER_SECONDS=$((budget - SECONDS)) node worker/run.mjs "$w" --limit "$limit" ${{ github.event.inputs.reset == 'true' && '--reset' || '' }} ${{ github.event.inputs.purge_from && format('--purge-from {0}', github.event.inputs.purge_from) || '' }} || rc=$?
+            # the hard limit (10 minutes past the budget) ends a run that stops responding
+            STOP_AFTER_SECONDS=$((budget - SECONDS)) timeout $((budget - SECONDS + 600)) node worker/run.mjs "$w" --limit "$limit" ${{ github.event.inputs.reset == 'true' && '--reset' || '' }} ${{ github.event.inputs.purge_from && format('--purge-from {0}', github.event.inputs.purge_from) || '' }} || rc=$?
             if [ "$rc" -eq 3 ]; then echo "database read budget for this month reached: stopping"; ok=$((ok+1)); break; fi   # exit 3 = budget, not a failure
             if [ "$rc" -eq 0 ]; then ok=$((ok+1)); good="$good $w"; else echo "window $w failed"; fi
           done
           # full replays of a few matches per window (the ones with the most qualifying teams): movement tracks for the Rotations tab
           n=0
           for w in $good; do
-            n=$((n+1)); [ "$n" -gt 1 ] && break   # full replays are slow: one window per run keeps the Actions minutes in check
-            node worker/tracks.mjs "$w" --limit "${{ github.event.inputs.tracks || '3' }}" || echo "tracks of $w failed"
+            n=$((n+1)); [ "$n" -gt 5 ] && break   # full replays are slow: one window with replays per run keeps the Actions minutes in check
+            if timeout 900 node worker/tracks.mjs "$w" --limit "${{ github.event.inputs.tracks || '3' }}"; then break; fi
+            echo "tracks of $w failed"
           done
           # a run where nothing worked (for example the site's Epic login expired) must be red, not green
           if [ "$tried" -gt 0 ] && [ "$ok" -eq 0 ]; then echo "::error::no window could be processed (check the Epic login on the Status page)"; exit 1; fi

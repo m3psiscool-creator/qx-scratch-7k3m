@@ -270,15 +270,20 @@ def _flat_player_rows():
             yield w, classify.of(w), a, rank, pts, games, wins, elims, avg, round(100 * rank / ent, 2)
 
 
-def top_players_sql(limit=50, category=None, min_events=3):
-    import statistics
-    by = {}
-    for w, cat, a, rank, *_rest, pct in _flat_player_rows():
-        if category in (None, "", cat):
-            by.setdefault(a, []).append((pct, rank))
-    out = [{"id": a, "events": len(v), "avg_top_pct": round(statistics.mean(p for p, _ in v), 2),
-            "best": min(r for _, r in v)} for a, v in by.items() if len(v) >= min_events]
-    return sorted(out, key=lambda x: x["avg_top_pct"])[:limit]
+def earnings_sql(window_ids, limit=100):
+    """[(account, usd, paid finishes, best paid rank)] over these windows, most money first."""
+    ids, total = set(window_ids), {}
+    for w in player_rows():
+        if w["window_id"] not in ids:
+            continue
+        cash = [(t["from"], t["upto"], i["usd"]) for t in ((w["meta"].get("rewards") or {}).get("tiers") or [])
+                if t.get("kind") == "rank" for i in t["items"] if i["type"] == "cash" and i.get("usd")]
+        for a, rank, *_ in w["prow"]:
+            usd = sum(u for lo, hi, u in cash if lo <= rank <= hi)
+            if usd:
+                had = total.get(a, (0, 0, rank))
+                total[a] = (had[0] + usd, had[1] + 1, min(had[2], rank))
+    return sorted(((a, *v) for a, v in total.items()), key=lambda r: (-r[1], r[3], r[0]))[:limit]
 
 
 def player_events(account_id):

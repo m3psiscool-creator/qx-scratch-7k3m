@@ -1,12 +1,12 @@
 "use strict";
 // Public pages (open without signing in): About, How it works, FAQ, Privacy, Terms, Contact. Also the shared footer and FAQ block.
 const PUBLIC_PAGES = ["plans", "about", "how", "faq", "privacy", "terms", "contact"];
-const CONTACT_EMAIL = "";   // set an address here to show it on the Contact page
+const CONTACT_EMAIL = "support@fncslab.com";   // shown on the Contact page; an IONOS forward to the owner (receive only)
 const UPDATED = "27 November 2026";
 
 const FAQ = [
-  ["Is it free?", "Much of it. Leaderboards, the home page, schedule, results, players, the archive and every finished tournament are free. You also get predictions and strategy for 3 upcoming or live tournaments and 3 rotation matches, once. Drop data and Droplab need Pro: $5 a month or $50 once, plus any sales tax. See the <a href=\"#/plans\">pricing page</a>."],
-  ["Can I get a refund?", "No. All sales are final, except where the law requires a refund. Cancelling a monthly plan stops future charges and keeps access to the end of the paid month. Try the free uses first."],
+  ["Is it free?", "Much of it. Leaderboards, the home page, schedule, results, players, the archive and every finished tournament are free. You also get predictions and strategy for 3 upcoming or live tournaments and 3 rotation matches, once. Drop data and Droplab need Pro: $5 a month or $50 once, plus tax where it applies. See the <a href=\"#/plans\">pricing page</a>."],
+  ["Can I get a refund?", "We do not give refunds, except where the law requires one. Link, which sells the plan for us, can also refund a recent payment in some cases; a refunded payment ends Pro. Cancelling a monthly plan stops future charges and keeps access to the end of the paid month. Try the free uses first."],
   ["Where does the data come from?", "From the public tournament leaderboards that Epic Games publishes for FNCS, Cash Cups and Skin Cups, and from the match replays Epic keeps for recent tournaments. Nothing runs inside your game and no login to your Epic account is needed."],
   ["Can I get banned for using it?", "No. The site never touches the Fortnite client. It only reads public leaderboards and replay files that Epic serves to everyone."],
   ["How accurate are the cutoff predictions?", "The Accuracy page shows the numbers: every finished tournament is predicted as of its start and compared with the real cutoff. Predictions come with a range (Low, Most likely, Safe) because nobody can know a cutoff exactly in advance."],
@@ -24,14 +24,7 @@ const pubFoot = () => `<footer class="pubfoot"><div class="pf-brand"><b>FNCS Lab
 const cta = () => sessionOk() ? "" : `<section class="pg-cta"><h2>Try it on your next cup</h2><p>Sign in with Google and start free.</p><div class="gslot" style="display:flex;justify-content:center;margin-top:18px"></div><p class="small" id="lp-msg" style="margin-top:10px;color:var(--bad)"></p></section>`;
 
 const PAGES = {
-  plans: ["Pro and pricing", "What is free, and what Pro opens.", `
-    <div class="plans">
-      <div><h2>Free</h2><div class="price">$0</div><ul><li>Leaderboards, home page, schedule, results, players, FNCS and archive</li><li>Every <b>finished</b> tournament</li><li>Predictions and strategy for <b>3 upcoming or live tournaments</b></li><li><b>3 rotation matches</b></li><li>One 24-hour Droplab trial (card check, nothing charged)</li></ul><p class="small">Free uses are given once: one set per person, network and browser.</p></div>
-      <div><h2>Pro monthly</h2><div class="price">$5 <small>a month</small></div><ul><li>Every prediction and strategy plan</li><li>Every rotation match</li><li>Dropspots: heatmaps, contest rate, chests</li><li>Droplab</li></ul><p class="small">Renews every month until you cancel.</p></div>
-      <div><h2>Pro for life</h2><div class="price">$50 <small>once</small></div><ul><li>Everything in Pro</li><li>One payment, no renewals</li></ul><p class="small">For as long as FNCS Lab runs.</p></div>
-    </div>
-    <p class="small">Prices in US dollars; sales tax may be added depending on where you live. <b>No refunds</b>, except where the law requires one. Full <a href="#/terms">Terms</a>.</p>
-    <div id="planbox"></div>`],
+  plans: ["Pro and pricing", "", '<div id="planbox"></div>'],   // drawn by plans.js
   about: ["About FNCS Lab", "A tool that answers the questions you have during a tournament.", `
     <section><h2>What it is</h2>
     <p>FNCS Lab is an analysis site for Fortnite competitive tournaments: FNCS, Cash Cups and Skin Cups. It tells you where the cutoff for your goal is likely to land, what a plan for the window looks like, where the teams that qualified dropped, and how they rotated.</p></section>
@@ -71,7 +64,7 @@ const PAGES = {
     <p>FNCS Lab is operated by Flow Tweaks, based in Missouri, USA, which is responsible for the data described here.</p></section>
     <section><h2>What we collect</h2>
     <p>When you sign in with Google we receive your Google account identifier, name, email address, and profile picture URL. We store the identifier, name, email address and the times you first and last signed in. We do not receive your Google password.</p>
-    <p>For free uses, trials and paid plans we also store: which tournaments and matches you unlocked; a one-way coded form of your network address and a random identifier of your browser, so the free allowance is limited to one per person; for the Droplab trial, a coded fingerprint of the card Stripe verified; and your plan, its dates, your agreement to the Terms and Stripe's customer and subscription numbers. We never see or store card numbers.</p>
+    <p>For free uses, trials and paid plans we also store: which tournaments and matches you unlocked; a one-way coded form of your network address and a random identifier of your browser, so the free allowance is limited to one per person; for the Droplab trial, if we ask you to connect Discord, a coded form of your Discord account ID (we read only the ID, to check the account's age and that it has not had a trial); and your plan, its dates, your agreement to the Terms and Stripe's customer and subscription numbers. We never see or store card numbers.</p>
     <p>If you look yourself up by Epic name, the site searches Epic's <b>public</b> tournament leaderboards for that name. We do not ask for your Epic login and cannot see anything private on your Epic account. Your saved Epic name stays in your browser.</p></section>
     <section><h2>What is kept in your browser</h2>
     <p>Your sign-in token (valid for 30 days), the random browser identifier, theme, region and similar settings are kept in your browser's local storage. The site sets no tracking or advertising cookies. Signing out removes the token. Droplab sets one sign-in cookie that expires after at most 12 hours. Stripe's payment page sets its own cookies.</p></section>
@@ -80,7 +73,7 @@ const PAGES = {
     <section><h2>How we use it</h2>
     <p>To let you sign in, give you the access you are entitled to, take payments, prevent abuse of free uses and trials, meet legal duties such as tax records, and understand how much the site is used. We do not sell your data, share it with advertisers, or use it to send marketing email.</p></section>
     <section><h2>Services we rely on</h2>
-    <p>Google (sign-in), Stripe (payments and card checks), Vercel (hosting) and Neon (database). They process data on our behalf under their own terms. Tournament data comes from Epic Games' public endpoints.</p></section>
+    <p>Google (sign-in), Stripe and its Link service (payments; Link is the seller of record and handles your payment details and billing address under its own privacy policy), Discord (trial verification, only if you connect it), Vercel (hosting) and Neon (database). They process data on our behalf under their own terms. Tournament data comes from Epic Games' public endpoints.</p></section>
     <section><h2>Your choices</h2>
     <p>You can sign out at any time, clear the site's local storage in your browser, or ask for your stored sign-in record to be deleted through the <a href="#/contact">Contact</a> page. You can also remove the site's access to your Google account at <b>myaccount.google.com/permissions</b>. Records needed to stop repeat free trials, and payment and tax records, may be kept after a deletion request for as long as that need or the law requires.</p></section>
     <section><h2>Changes</h2><p>If this policy changes, the date above changes with it.</p></section>`],
@@ -92,11 +85,11 @@ const PAGES = {
     <section><h2>3. Your account</h2>
     <p>Sign-in is with Google. One account per person. Your access is personal: do not share, sell or lend it. You are responsible for what happens under your account.</p></section>
     <section><h2>4. Free uses and trials</h2>
-    <p>Finished tournaments are free. The free allowance (predictions and strategy for 3 upcoming or live tournaments, and 3 rotation matches) is given once and does not refill. It and the 24-hour Droplab trial are limited to one per person, which we apply by account, network, browser and, for the trial, payment card. People who share a network or device may therefore share one allowance. The trial needs a card check, charges nothing and does not turn into a paid plan. We may change or withdraw free uses and trials for the future.</p></section>
+    <p>Finished tournaments are free. The free allowance (predictions and strategy for 3 upcoming or live tournaments, and 3 rotation matches) is given once and does not refill. It and the 24-hour Droplab trial are limited to one per person, which we apply by account, network, browser and, where we ask you to connect it for the trial, Discord account. People who share a network or device may therefore share one allowance. The trial needs no payment details, charges nothing and does not turn into a paid plan. We may change or withdraw free uses and trials for the future.</p></section>
     <section><h2>5. Paid plans</h2>
-    <p><b>Pro monthly</b> costs US$5 a month and <b>renews automatically</b> every month until you cancel. Cancel on the pricing page at any time before the renewal date; access continues to the end of the paid month. <b>Pro for life</b> costs US$50 once and lasts for as long as we operate the service; it does not mean your lifetime, and it ends if the service is discontinued. Taxes are added where they apply. Payments are processed by Stripe under its own terms. If a payment fails, access may stop. We may change prices for new purchases at any time, and for a monthly plan from a later renewal after giving notice on the site or by email.</p></section>
+    <p><b>Pro monthly</b> costs US$5 a month and <b>renews automatically</b> every month until you cancel. Cancel on the pricing page at any time before the renewal date; access continues to the end of the paid month. <b>Pro for life</b> costs US$50 once and lasts for as long as we operate the service; it does not mean your lifetime, and it ends if the service is discontinued. Purchases are sold through <b>Link, a Stripe company, which is the seller of record</b>: it takes the payment, adds and pays any sales tax or VAT, sends receipts and answers payment questions, under its own terms. It may show the price in your own currency. If a payment fails, access may stop. We may change prices for new purchases at any time, and for a monthly plan from a later renewal after giving notice on the site or by email.</p></section>
     <section><h2>6. No refunds</h2>
-    <p><b>All sales are final. Payments are not refunded or credited, in whole or in part,</b> including for unused time, a change of mind, cancellation, loss of data sources or features, or suspension for breaking these Terms. This does not take away any refund or other right that the law gives you and that cannot be waived. By buying you ask for access to start immediately and, where the law allows, give up any withdrawal or cooling-off period.</p></section>
+    <p><b>All sales are final. Payments are not refunded or credited, in whole or in part,</b> including for unused time, a change of mind, cancellation, loss of data sources or features, or suspension for breaking these Terms. This does not take away any refund or other right that the law gives you and that cannot be waived. As seller of record, Link may itself refund a payment (for example within 60 days of it, to settle a payment problem); a refunded payment ends paid access and may block the account. By buying you ask for access to start immediately and, where the law allows, give up any withdrawal or cooling-off period.</p></section>
     <section><h2>7. Chargebacks</h2>
     <p>Contact us before disputing a charge. A disputed or reversed payment ends paid access and may block the account.</p></section>
     <section><h2>8. Rules</h2>
@@ -126,7 +119,7 @@ function publicPage(p) {
   destroyCharts();
   const [title, sub, body] = PAGES[p] || PAGES.about;
   document.title = title + " · FNCS Lab";
-  app.innerHTML = `<div class="pg"><a class="pg-back" href="#/">← ${sessionOk() ? "Home" : "FNCS Lab"}</a><h1>${title}</h1><p class="pg-sub">${sub}</p>${body}${cta()}${pubFoot()}</div>`;
+  app.innerHTML = `<div class="pg${p === "plans" ? " wide" : ""}"><a class="pg-back" href="#/">← ${sessionOk() ? "Home" : "FNCS Lab"}</a>${p === "plans" ? "" : `<h1>${title}</h1><p class="pg-sub">${sub}</p>`}${body}${cta()}${pubFoot()}</div>`;
   googleSlots();
 }
 

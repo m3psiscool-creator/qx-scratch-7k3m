@@ -3,7 +3,8 @@
 Off until the owner switches it on (/admin), which needs Stripe to be set up. When on:
 - free: leaderboards, the home page, every finished tournament, and every tool without predictions or drop data;
 - FREE_USES upcoming or live tournaments (predictions + strategy) and FREE_USES rotation matches, once, never refilled;
-- drop data (Dropspots) and Droplab: Pro only; Droplab also has one TRIAL_SECONDS free trial after a card check;
+- drop data (Dropspots) and Droplab: Pro only; Droplab also has one TRIAL_SECONDS free trial (after connecting Discord,
+  once that is set up);
 - accounts the owner listed on /admin have everything for free.
 
 "One per person": uses are counted over the account, the network and the browser together, so a second account on the
@@ -147,11 +148,15 @@ def unlock(user, kind, item, net, dev):
 
 
 def _trial_keys(rec, net, dev):
-    return (["pw:trial:net:" + net, "pw:trial:dev:" + dev] + (["pw:trial:card:" + rec["card"]] if rec.get("card") else []))
+    return (["pw:trial:net:" + net, "pw:trial:dev:" + dev] + (["pw:trial:discord:" + rec["discord"]] if rec.get("discord") else []))
+
+
+def needs_discord():
+    return bool(os.environ.get("DISCORD_CLIENT_ID", "").strip() and os.environ.get("DISCORD_CLIENT_SECRET", "").strip())
 
 
 def trial_blocked(user, rec, net, dev):
-    """Why this person cannot start a trial, or "" if they can (a card check may still be needed)."""
+    """Why this person cannot start a trial, or "" if they can (they may still have to connect Discord)."""
     if rec.get("blocked"):
         return "This account cannot start a trial."
     if rec.get("trial"):
@@ -161,7 +166,7 @@ def trial_blocked(user, rec, net, dev):
     for k in _trial_keys(rec, net, dev):
         had = storage.kv_get(k)
         if had and had.get("sub") != user["sub"]:
-            return "A free trial was already used on this network, browser or card."
+            return "A free trial was already used on this network, browser or Discord account."
     return ""
 
 
@@ -171,8 +176,8 @@ def start_trial(user, net, dev):
         why = trial_blocked(user, rec, net, dev)
         if why:
             raise PermissionError(why)
-        if not rec.get("card"):
-            raise PermissionError("Verify a card first. Nothing is charged.")
+        if needs_discord() and not rec.get("discord"):
+            raise PermissionError("Connect your Discord account first.")
         rec["trial"] = {"start": int(time.time())}
         storage.kv_set("pw:acct:" + user["sub"], rec)
         for k in _trial_keys(rec, net, dev):
@@ -206,5 +211,5 @@ def status(user, net, dev):
             "plan": pro.get("kind") if _paid(rec) else None, "until": pro.get("until"), "ending": bool(pro.get("ending")),
             "cutoff": rec.get("cutoff", []), "rotation": rec.get("rotation", []),
             "left": {k: left(user, net, dev, k) for k in KINDS},
-            "trial": {"active_until": end if end > time.time() else 0, "used": bool(rec.get("trial")), "card": bool(rec.get("card")),
+            "trial": {"active_until": end if end > time.time() else 0, "used": bool(rec.get("trial")), "verify": needs_discord() and not rec.get("discord"),
                       "why_not": trial_blocked(user, rec, net, dev)}}

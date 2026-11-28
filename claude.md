@@ -77,6 +77,9 @@ Hosted site that predicts the points needed for any rank (1-10,000) in Fortnite 
 
 - **Leaderboard** (2026-11-26): kills and wins come from each entry's stored games (`rules.tally`); the live board is the collector's kv `board:<window>` (all ranks). Evaluation cups (`WORKSHOP`) and skin cups are collected even without rewards (`collector.ALWAYS`): eval round 2 has no goal and was skipped before.
 
+- **Replay parser time limit** (28 Nov 2026): some replays make the C# parser spin forever; `worker/parse.mjs` kills it, skips the file and gives up on a window after 2 hangs; the workflow also wraps each step in `timeout`. Never call the parser without it.
+- **Google sign-in** lives in Google Cloud project `centering-vine-515212-a5` (FNCS Lab), published "In production" 28 Nov 2026 (it had been in Testing: only the owner could sign in). A logo there would require Google verification.
+
 ## Public pages and API sign-in (Nov 2026)
 - **Server-side gate** (`meter` middleware in `index.py`): every `/api/*` path needs a valid session token (`Authorization: Bearer`, issued by `signin.py`) or the owner key (`x-admin-key`), except `OPEN_API` (`/api/auth/`, `/api/public/`, `/api/art`, `/api/calendar.ics`) and `SELF_AUTH` (`/api/admin/`, `/api/tick`, `/api/login*`, which check their own keys). Gated answers get `Cache-Control: private` (never a shared CDN cache). Client `j()` in `lib.js` sends the token and signs out on 401. Typing a `#/route` while signed out only shows the landing page or a public page, and the data calls would 401 anyway.
 - **Public pages** (`web/pages.js`, `PUBLIC_PAGES`): About, How it works, FAQ, Privacy, Terms, Contact at `#/about` etc. (also at real addresses `/about`, `/privacy`...; Google's consent screen can use `/privacy` and `/terms`). `CONTACT_EMAIL` in pages.js is support@fncslab.com: a free receive-only IONOS email forward (MX `mx00/mx01.ionos.com` in Vercel DNS), also the Stripe support email.

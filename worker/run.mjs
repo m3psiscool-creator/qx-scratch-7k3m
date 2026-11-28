@@ -23,7 +23,8 @@ const LIMIT = opt('limit', 50), MAXMS = opt('maxms', 240000), DRY = args.include
 if (!windowId || !KEY) { console.error('usage: ADMIN_KEY=... node run.mjs <window_id> [--limit N] [--maxms MS] [--dry]'); process.exit(2); }
 
 const api = async (path, init = {}) => {
-  const r = await fetch(SITE + path, { signal: AbortSignal.timeout(120000), ...init, headers: { 'x-admin-key': KEY, 'content-type': 'application/json', ...(init.headers || {}) } });
+  const r = await fetch(SITE + path, { signal: AbortSignal.timeout(120000), ...init, headers: { 'x-admin-key': KEY, 'content-type': 'application/json', ...(init.headers || {}) } })
+    .catch((e) => { throw new Error(`${path.split('?')[0]}: ${e.message} (${e.cause?.code || e.cause?.message || e.name})`); });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.error) throw new Error(`${path}: ${j.error || r.status}`);
   return j;
@@ -87,7 +88,7 @@ let noMatch = 0, synthetic = 0, chestBursts = 0;
 const CHEST = 360;   // chest map: CHEST x CHEST cells over the map square (about 3 m each)
 for (let i = 0; i < files.length; i += 20) {
   const part = files.slice(i, i + 20);
-  const { results: out, bad } = parseReplays(part.map((p) => p.f));
+  const { results: out, bad } = await parseReplays(part.map((p) => p.f));
   failed += bad.length;
   for (const res of out) {
     const { s } = part.find((p) => res.file === `${p.s.session}.replay`) || {};

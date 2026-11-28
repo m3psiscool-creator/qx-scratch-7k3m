@@ -46,13 +46,15 @@ export default async function middleware(request) {
     try { ticket = (await request.formData()).get('ticket'); } catch (e) { /* not a form: refused below */ }
     const t = check(ticket, 'ticket', secret);
     if (!t) return page(403, 'That sign-in pass was not accepted or has expired.');
-    const exp = Math.floor(Date.now() / 1000) + HOURS * 3600;
+    // never past the end of a trial or a paid month (t.end), and at most HOURS
+    const now = Math.floor(Date.now() / 1000);
+    const exp = Math.min(now + HOURS * 3600, Number(t.end) || Infinity);
     return new Response(null, {
       status: 303,
       headers: {
         location: '/',
         'cache-control': 'no-store',
-        'set-cookie': `${COOKIE}=${make({ k: 'cookie', sub: t.sub, exp }, secret)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${HOURS * 3600}`,
+        'set-cookie': `${COOKIE}=${make({ k: 'cookie', sub: t.sub, exp }, secret)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${Math.max(0, exp - now)}`,
       },
     });
   }

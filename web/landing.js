@@ -57,7 +57,7 @@ function landing() {
       <p class="lp-lead">Live leaderboards, predicted final cutoffs and a game plan for every tournament. See where teams landed, how they rotated, and what it took to qualify.</p>
       <div class="gslot"></div>
       <p class="small" id="lp-msg" style="margin-top:10px;color:var(--bad)"></p>
-      <p class="small" style="margin-top:4px">Free. Sign in once with Google. <a href="#/how" style="margin-left:8px">See how it works ↓</a></p>
+      <p class="small" style="margin-top:4px">Free to start. Sign in once with Google. <a href="#/plans" style="margin-left:8px">Pricing</a> <a href="#/how" style="margin-left:8px">See how it works ↓</a></p>
     </div>
     <div class="lp-demo art" data-art="S43_TriosCashCup_Event2_EU" data-fam="CASHCUP">
       <div class="lp-demo-top"><b>EU Trios Cash Cup · Event 2</b><span class="pill live">live</span></div>
@@ -110,11 +110,11 @@ function landing() {
   <section class="lp-sec">
     <div class="lp-eye">Questions before you sign in</div>
     <h2>Good to know</h2>
-    ${faqBlock(FAQ.slice(0, 5))}
+    ${faqBlock(FAQ.slice(0, 6))}
     <p class="small" style="margin-top:14px"><a href="#/faq">All questions</a> · <a href="#/how">How the numbers are made</a> · <a href="#/about">About</a></p>
   </section>
 
-  <section class="lp-final"><h2>Get the cutoff before your next cup</h2><p class="lp-sub" style="margin-inline:auto">Sign in with Google and the full site opens.</p><div class="gslot" style="display:flex;justify-content:center;margin-top:20px"></div></section>
+  <section class="lp-final"><h2>Get the cutoff before your next cup</h2><p class="lp-sub" style="margin-inline:auto">Sign in with Google and start free.</p><div class="gslot" style="display:flex;justify-content:center;margin-top:20px"></div></section>
   ${pubFoot()}</div>`;
   googleSlots(); landingScenarios(); landingReveal(); realMap();
 }

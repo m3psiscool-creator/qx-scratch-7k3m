@@ -43,6 +43,8 @@ async function loadDrops(wid) {
   DR.info = info; DR.top = info.goal ? info.goal.rank : 100;
   tool.innerHTML = info.landings ? `<div id="dcontrols"></div><div id="dmap"></div><div id="dloot"></div>${infoCard(info)}` : infoCard(info) + noData(info);
   if (!info.landings) return;
+  await loadPlan();
+  if (!isPro()) { lockBox($("#dmap"), "pro", "", "Landing heatmaps, contest rates, chest positions and area stats"); return; }
   DR.imgUrl = info.map && info.map.image || ""; DR.img = null; DR.base = null;
   if (DR.imgUrl) { const im = new Image(); im.onload = () => { DR.img = info.map.fit ? warp(im, info.map.fit) : im; draw(); }; im.src = DR.imgUrl; }
   await refresh(true);

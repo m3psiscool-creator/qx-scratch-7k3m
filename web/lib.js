@@ -19,9 +19,11 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
 };
+// a random id for this browser: free uses are limited per account, network and browser
+const DEVICE = (() => { let d = store.get("device", ""); if (!/^[a-f0-9]{32}$/.test(d)) { d = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join(""); store.set("device", d); } return d; })();
 // every data request carries the sign-in token; the server answers 401 without it, and a dead session drops back to the sign-in page
 async function j(url, opt) {
-  opt = opt || {}; const t = (typeof SESSION !== "undefined" && SESSION && SESSION.token) || ""; if (t) opt = { ...opt, headers: { authorization: "Bearer " + t, ...(opt.headers || {}) } };
+  opt = opt || {}; const t = (typeof SESSION !== "undefined" && SESSION && SESSION.token) || ""; if (t) opt = { ...opt, headers: { authorization: "Bearer " + t, "x-device": DEVICE, ...(opt.headers || {}) } };
   const r = await fetch(url, opt);
   if (r.status === 401 && t && !(opt.headers && opt.headers["x-admin-key"]) && typeof signOut === "function") { signOut(); return { error: "Please sign in again." }; }
   return r.json();

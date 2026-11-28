@@ -1,11 +1,12 @@
 "use strict";
 // Public pages (open without signing in): About, How it works, FAQ, Privacy, Terms, Contact. Also the shared footer and FAQ block.
-const PUBLIC_PAGES = ["about", "how", "faq", "privacy", "terms", "contact"];
+const PUBLIC_PAGES = ["plans", "about", "how", "faq", "privacy", "terms", "contact"];
 const CONTACT_EMAIL = "";   // set an address here to show it on the Contact page
-const UPDATED = "19 November 2026";
+const UPDATED = "27 November 2026";
 
 const FAQ = [
-  ["Is it free?", "Yes. Sign in once with Google and every tool is open. There are no ads and nothing to buy."],
+  ["Is it free?", "Much of it. Leaderboards, the home page, schedule, results, players, the archive and every finished tournament are free. You also get predictions and strategy for 3 upcoming or live tournaments and 3 rotation matches, once. Drop data and Droplab need Pro: $5 a month or $50 once, plus any sales tax. See the <a href=\"#/plans\">pricing page</a>."],
+  ["Can I get a refund?", "No. All sales are final, except where the law requires a refund. Cancelling a monthly plan stops future charges and keeps access to the end of the paid month. Try the free uses first."],
   ["Where does the data come from?", "From the public tournament leaderboards that Epic Games publishes for FNCS, Cash Cups and Skin Cups, and from the match replays Epic keeps for recent tournaments. Nothing runs inside your game and no login to your Epic account is needed."],
   ["Can I get banned for using it?", "No. The site never touches the Fortnite client. It only reads public leaderboards and replay files that Epic serves to everyone."],
   ["How accurate are the cutoff predictions?", "The Accuracy page shows the numbers: every finished tournament is predicted as of its start and compared with the real cutoff. Predictions come with a range (Low, Most likely, Safe) because nobody can know a cutoff exactly in advance."],
@@ -17,15 +18,23 @@ const FAQ = [
 const faqBlock = (items = FAQ) => `<div class="faq">${items.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join("")}</div>`;
 
 const pubFoot = () => `<footer class="pubfoot"><div class="pf-brand"><b>FNCS Lab</b><span>Cutoff predictions, drop spots and rotations for Fortnite tournaments.</span></div>
-  <nav aria-label="Site"><a href="/about">About</a><a href="/how">How it works</a><a href="/faq">FAQ</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+  <nav aria-label="Site"><a href="/plans">Pricing</a><a href="/about">About</a><a href="/how">How it works</a><a href="/faq">FAQ</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
   <p>Unofficial fan site, not affiliated with Epic Games. Predictions are estimates, not guarantees.</p></footer>`;
 
-const cta = () => sessionOk() ? "" : `<section class="pg-cta"><h2>Try it on your next cup</h2><p>Sign in with Google and the whole site opens.</p><div class="gslot" style="display:flex;justify-content:center;margin-top:18px"></div><p class="small" id="lp-msg" style="margin-top:10px;color:var(--bad)"></p></section>`;
+const cta = () => sessionOk() ? "" : `<section class="pg-cta"><h2>Try it on your next cup</h2><p>Sign in with Google and start free.</p><div class="gslot" style="display:flex;justify-content:center;margin-top:18px"></div><p class="small" id="lp-msg" style="margin-top:10px;color:var(--bad)"></p></section>`;
 
 const PAGES = {
-  about: ["About FNCS Lab", "A free tool that answers the questions you have during a tournament.", `
+  plans: ["Pro and pricing", "What is free, and what Pro opens.", `
+    <div class="plans">
+      <div><h2>Free</h2><div class="price">$0</div><ul><li>Leaderboards, home page, schedule, results, players, FNCS and archive</li><li>Every <b>finished</b> tournament</li><li>Predictions and strategy for <b>3 upcoming or live tournaments</b></li><li><b>3 rotation matches</b></li><li>One 24-hour Droplab trial (card check, nothing charged)</li></ul><p class="small">Free uses are given once: one set per person, network and browser.</p></div>
+      <div><h2>Pro monthly</h2><div class="price">$5 <small>a month</small></div><ul><li>Every prediction and strategy plan</li><li>Every rotation match</li><li>Dropspots: heatmaps, contest rate, chests</li><li>Droplab</li></ul><p class="small">Renews every month until you cancel.</p></div>
+      <div><h2>Pro for life</h2><div class="price">$50 <small>once</small></div><ul><li>Everything in Pro</li><li>One payment, no renewals</li></ul><p class="small">For as long as FNCS Lab runs.</p></div>
+    </div>
+    <p class="small">Prices in US dollars; sales tax may be added depending on where you live. <b>No refunds</b>, except where the law requires one. Full <a href="#/terms">Terms</a>.</p>
+    <div id="planbox"></div>`],
+  about: ["About FNCS Lab", "A tool that answers the questions you have during a tournament.", `
     <section><h2>What it is</h2>
-    <p>FNCS Lab is a free analysis site for Fortnite competitive tournaments: FNCS, Cash Cups and Skin Cups. It tells you where the cutoff for your goal is likely to land, what a plan for the window looks like, where the teams that qualified dropped, and how they rotated.</p></section>
+    <p>FNCS Lab is an analysis site for Fortnite competitive tournaments: FNCS, Cash Cups and Skin Cups. It tells you where the cutoff for your goal is likely to land, what a plan for the window looks like, where the teams that qualified dropped, and how they rotated.</p></section>
     <section><h2>Why it exists</h2>
     <p>During a cup you have a few hours, a handful of games and a lot of guessing: do I need a high-elim game now, can I fit another match, is the drop I always take worth it? The answers are in the results of every tournament that came before. This site collects those results and turns them into numbers you can use before you queue.</p></section>
     <section><h2>What is inside</h2><div class="pg-grid">
@@ -58,30 +67,59 @@ const PAGES = {
     ${CONTACT_EMAIL ? `<p>Email <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.</p>` : `<p>Once you are signed in, use <b>Send feedback</b> at the bottom of the left menu. It reaches the owner directly and is the quickest way to report a bug, ask for a feature, or ask for your data to be removed.</p>`}</section>
     <section><h2>Reporting a wrong number</h2><p>Tell us the tournament, the region and what looked wrong. Predictions that missed badly are always worth a look.</p></section>`],
   privacy: ["Privacy policy", "Last updated " + UPDATED + ".", `
+    <section><h2>Who runs this site</h2>
+    <p>FNCS Lab is operated by Flow Tweaks, based in Missouri, USA, which is responsible for the data described here.</p></section>
     <section><h2>What we collect</h2>
-    <p>When you sign in with Google we receive your Google account identifier, name, email address, and profile picture URL. We store the identifier, name, email address and the times you first and last signed in, so the owner can see how many people use the site. We do not receive your Google password.</p>
+    <p>When you sign in with Google we receive your Google account identifier, name, email address, and profile picture URL. We store the identifier, name, email address and the times you first and last signed in. We do not receive your Google password.</p>
+    <p>For free uses, trials and paid plans we also store: which tournaments and matches you unlocked; a one-way coded form of your network address and a random identifier of your browser, so the free allowance is limited to one per person; for the Droplab trial, a coded fingerprint of the card Stripe verified; and your plan, its dates, your agreement to the Terms and Stripe's customer and subscription numbers. We never see or store card numbers.</p>
     <p>If you look yourself up by Epic name, the site searches Epic's <b>public</b> tournament leaderboards for that name. We do not ask for your Epic login and cannot see anything private on your Epic account. Your saved Epic name stays in your browser.</p></section>
     <section><h2>What is kept in your browser</h2>
-    <p>Your sign-in token (valid for 30 days), theme, region and similar settings are kept in your browser's local storage. The site sets no tracking or advertising cookies. Signing out removes the token. Droplab (invited accounts only) sets one sign-in cookie that expires after 12 hours.</p></section>
+    <p>Your sign-in token (valid for 30 days), the random browser identifier, theme, region and similar settings are kept in your browser's local storage. The site sets no tracking or advertising cookies. Signing out removes the token. Droplab sets one sign-in cookie that expires after at most 12 hours. Stripe's payment page sets its own cookies.</p></section>
     <section><h2>Usage statistics</h2>
     <p>We use Vercel Web Analytics to count which pages are opened. It sets no cookies. We send it only the name of the section (for example "drops"), never a player name, account or tournament, and it records general details such as country, device and browser type.</p></section>
     <section><h2>How we use it</h2>
-    <p>Only to let you sign in, to keep the tools behind a sign-in, and to understand how much the site is used. We do not sell your data, share it with advertisers, or use it to send marketing email.</p></section>
+    <p>To let you sign in, give you the access you are entitled to, take payments, prevent abuse of free uses and trials, meet legal duties such as tax records, and understand how much the site is used. We do not sell your data, share it with advertisers, or use it to send marketing email.</p></section>
     <section><h2>Services we rely on</h2>
-    <p>Google (sign-in), Vercel (hosting) and Neon (database). They process data on our behalf under their own terms. Tournament data comes from Epic Games' public endpoints.</p></section>
+    <p>Google (sign-in), Stripe (payments and card checks), Vercel (hosting) and Neon (database). They process data on our behalf under their own terms. Tournament data comes from Epic Games' public endpoints.</p></section>
     <section><h2>Your choices</h2>
-    <p>You can sign out at any time, clear the site's local storage in your browser, or ask for your stored sign-in record to be deleted through the <a href="#/contact">Contact</a> page. You can also remove the site's access to your Google account at <b>myaccount.google.com/permissions</b>.</p></section>
+    <p>You can sign out at any time, clear the site's local storage in your browser, or ask for your stored sign-in record to be deleted through the <a href="#/contact">Contact</a> page. You can also remove the site's access to your Google account at <b>myaccount.google.com/permissions</b>. Records needed to stop repeat free trials, and payment and tax records, may be kept after a deletion request for as long as that need or the law requires.</p></section>
     <section><h2>Changes</h2><p>If this policy changes, the date above changes with it.</p></section>`],
   terms: ["Terms of use", "Last updated " + UPDATED + ".", `
-    <section><h2>Using the site</h2>
-    <p>FNCS Lab is a free fan project provided as is. You may use it for personal, non-commercial purposes. Do not try to break it, overload it, scrape it in bulk, or bypass the sign-in.</p></section>
-    <section><h2>Estimates, not promises</h2>
-    <p>Predictions, plans and statistics are estimates built from past results. They can be wrong and nothing on the site guarantees a result in any tournament. You use them at your own risk.</p></section>
-    <section><h2>Not affiliated</h2>
-    <p>The site is unofficial and not affiliated with, endorsed by or sponsored by Epic Games, Inc. Fortnite and related names and artwork belong to Epic Games. Tournament data is read from Epic's public services and may change or stop at any time.</p></section>
-    <section><h2>Availability</h2>
-    <p>The site may change, be interrupted or be withdrawn at any time. Access can be removed for misuse.</p></section>
-    <section><h2>Your data</h2><p>See the <a href="#/privacy">privacy policy</a>.</p></section>`],
+    <section><h2>1. Agreement</h2>
+    <p>These Terms are a contract between you and Flow Tweaks, which operates FNCS Lab ("we"). They cover fncslab.com, droplab.fncslab.com and everything offered on them. By signing in, using the site or paying, you accept them. If you do not accept them, do not use the site.</p></section>
+    <section><h2>2. Who may use it</h2>
+    <p>You must be at least 13, or older if your country requires it. If you are under 18 (or under the age of majority where you live), your parent or legal guardian must agree to these Terms, and only an adult or someone with that adult's permission may pay.</p></section>
+    <section><h2>3. Your account</h2>
+    <p>Sign-in is with Google. One account per person. Your access is personal: do not share, sell or lend it. You are responsible for what happens under your account.</p></section>
+    <section><h2>4. Free uses and trials</h2>
+    <p>Finished tournaments are free. The free allowance (predictions and strategy for 3 upcoming or live tournaments, and 3 rotation matches) is given once and does not refill. It and the 24-hour Droplab trial are limited to one per person, which we apply by account, network, browser and, for the trial, payment card. People who share a network or device may therefore share one allowance. The trial needs a card check, charges nothing and does not turn into a paid plan. We may change or withdraw free uses and trials for the future.</p></section>
+    <section><h2>5. Paid plans</h2>
+    <p><b>Pro monthly</b> costs US$5 a month and <b>renews automatically</b> every month until you cancel. Cancel on the pricing page at any time before the renewal date; access continues to the end of the paid month. <b>Pro for life</b> costs US$50 once and lasts for as long as we operate the service; it does not mean your lifetime, and it ends if the service is discontinued. Taxes are added where they apply. Payments are processed by Stripe under its own terms. If a payment fails, access may stop. We may change prices for new purchases at any time, and for a monthly plan from a later renewal after giving notice on the site or by email.</p></section>
+    <section><h2>6. No refunds</h2>
+    <p><b>All sales are final. Payments are not refunded or credited, in whole or in part,</b> including for unused time, a change of mind, cancellation, loss of data sources or features, or suspension for breaking these Terms. This does not take away any refund or other right that the law gives you and that cannot be waived. By buying you ask for access to start immediately and, where the law allows, give up any withdrawal or cooling-off period.</p></section>
+    <section><h2>7. Chargebacks</h2>
+    <p>Contact us before disputing a charge. A disputed or reversed payment ends paid access and may block the account.</p></section>
+    <section><h2>8. Rules</h2>
+    <p>Do not: bypass or tamper with sign-in, payment or access limits; create extra accounts or use other means to get more free uses or trials; scrape, copy in bulk, resell or republish the site's data, maps or predictions; attack, overload or reverse engineer the service; use it to cheat, to harass anyone or to break the law or a tournament's rules. You are responsible for following the rules of the games and tournaments you play.</p></section>
+    <section><h2>9. Estimates, not promises</h2>
+    <p>Predictions, plans, maps, chest positions, rotations and statistics are estimates built from past and third-party data. They can be wrong, late or missing. Nothing guarantees a placement, qualification, prize or any other result. You rely on them at your own risk.</p></section>
+    <section><h2>10. Not affiliated with Epic Games</h2>
+    <p>FNCS Lab is unofficial and is not affiliated with, endorsed by or sponsored by Epic Games, Inc. Fortnite, FNCS and related names, maps and artwork belong to their owners. Paying for Pro buys access to our analysis tools, not any right in Epic's content. Data sources we depend on may change or stop at any time.</p></section>
+    <section><h2>11. Our content</h2>
+    <p>The site's software, design and analysis belong to us or our licensors. You get a personal, limited, non-transferable, revocable right to use them for your own play.</p></section>
+    <section><h2>12. Changes, interruptions and ending</h2>
+    <p>We may change, limit, interrupt or discontinue any part of the service, including paid features, at any time. We may suspend or end your access if you break these Terms, create legal or security risk, or if we stop the service. You may stop using it at any time. Sections that by their nature should survive ending do so.</p></section>
+    <section><h2>13. Disclaimer of warranties</h2>
+    <p>To the fullest extent the law allows, the service is provided <b>"as is" and "as available", without warranties of any kind</b>, express or implied, including merchantability, fitness for a particular purpose, accuracy, availability and non-infringement.</p></section>
+    <section><h2>14. Limit of liability</h2>
+    <p>To the fullest extent the law allows, we are not liable for indirect, incidental, special, consequential or punitive losses, or for lost profits, prizes, winnings, ranking, data or goodwill. Our total liability for all claims is limited to the greater of what you paid us in the 12 months before the claim and US$50. Nothing here limits liability that cannot be limited by law.</p></section>
+    <section><h2>15. Indemnity</h2>
+    <p>To the extent the law allows, you will cover claims, losses and reasonable costs that arise from your misuse of the service or your breach of these Terms or of the law.</p></section>
+    <section><h2>16. Law and disputes</h2>
+    <p>Contact us first and give us 30 days to resolve a dispute. These Terms are governed by the laws of the State of Missouri, USA, without regard to conflict-of-law rules, and disputes go to the state or federal courts located in Missouri, except where consumer law gives you the right to your own law or courts. Claims must be brought individually, as far as the law allows.</p></section>
+    <section><h2>17. General</h2>
+    <p>If part of these Terms cannot be enforced, the rest still applies. Not enforcing a term is not giving it up. You may not transfer this contract; we may transfer it with the service. These Terms and the <a href="#/privacy">privacy policy</a> are the whole agreement. We may update them; the date above shows the latest version, and continuing to use the site means you accept it. Changes do not remove rights you already paid for retroactively.</p></section>
+    <section><h2>18. Contact</h2><p>See the <a href="#/contact">Contact</a> page.</p></section>`],
 };
 
 function publicPage(p) {

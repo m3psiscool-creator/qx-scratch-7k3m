@@ -63,8 +63,9 @@ async function rotPlayerWindow(wid, acc) {
       <label class="chk" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="rogr" ${RO.grid ? "checked" : ""}> Grid</label>
       <p class="small">Each line is the route of one game from the drop (big dot) onward; the cross is where the player was eliminated, if that is inside the data. Click a game number to hide or show it.</p></div>
       <div>${table(["Game", "Finish", "Elims", "Points", "Event rank", "Data", ""], gs.map(g => [`<b style="color:${roColor(g.game)}">${g.game || "-"}</b>`, g.placement ? "#" + g.placement : "-", g.kills ?? "-", g.points != null ? nf(g.points) : "-", g.rank ? "#" + nf(g.rank) : "-",
-        g.early ? "first minutes" : "full match", `<a href="#/rotations/${esc(g.session)}">Open ›</a>`]), ["n", "n", "n", "n", "n", "", ""])}</div></div>` : '<p class="mut">No game of this player has movement data.</p>'}</div>`;
+        g.early ? "first minutes" : "full match", `<a href="#/rotations/${esc(g.session)}">${g.locked ? "🔒 Unlock ›" : "Open ›"}</a>`]), ["n", "n", "n", "n", "n", "", ""])}</div></div>` : '<p class="mut">No game of this player has movement data.</p>'}</div>`;
   if (!gs.length) return;
+  if (gs.some(g => g.locked)) $("#roc").closest(".grid").insertAdjacentHTML("beforebegin", '<p class="small">Routes are drawn only for matches you have unlocked. Open a locked match to use a free rotation.</p>');
   $("#rochips").innerHTML = gs.map(g => `<button class="chip on" data-g="${g.session}" style="border-color:${roColor(g.game)}">${g.game || "?"}</button>`).join("");
   $$("#rochips .chip").forEach(b => b.onclick = () => { const k = b.dataset.g; RO.hide.has(k) ? RO.hide.delete(k) : RO.hide.add(k); b.classList.toggle("on", !RO.hide.has(k)); roDraw(); });
   $("#rogr").onchange = e => { RO.grid = e.target.checked; gridSave(RO.grid); roDraw(); };
@@ -111,6 +112,8 @@ const rotMmss = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padSt
 
 async function rotGame(session) {
   app.innerHTML = `<div class="crumb"><a href="#/rotations">Rotations</a> ›</div><div id="rgame">${skel(1, 600)}</div>`;
+  await loadPlan();
+  if (!isOpen("rotation", session)) { lockBox($("#rgame"), "rotation", session, "The replay of this match: every team's rotation and the storm"); return; }
   const g = await j("/api/tracks/game?session=" + encodeURIComponent(session));
   if (g.error) { $("#rgame").innerHTML = `<div class="card err">${esc(g.error)}</div>`; return; }
   RT.g = g; RT.t = 0; RT.sel = null; RT.z = 1; RT.ox = RT.oy = 0; RT.img = null;

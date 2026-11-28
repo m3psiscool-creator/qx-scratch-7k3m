@@ -90,3 +90,9 @@ Hosted site that predicts the points needed for any rank (1-10,000) in Fortnite 
 - Vercel Web Analytics is on; `app.js` sends only the section name (never what follows it). Security headers and HEAD handling: `index.headers`.
 - Discord cutoff alerts: `alerts.py`, webhook pasted on /admin (stored in kv, never returned).
 - The project is on the Vercel **Pro** plan.
+
+## Paid plans (27 Nov 2026)
+- `paywall.py` (rules, enforced in `index.meter` / `_paywall_check`), `billing.py` (Stripe Checkout, card check, signed webhook `/api/stripe/webhook`), `web/plans.js` (locks, `#/plans`, `/plans`). **Off until the owner switches it on at /admin**; needs Vercel env `STRIPE_SECRET_KEY` (already there; secrets are typed into Vercel only). Without `STRIPE_WEBHOOK_SECRET`, switching on creates the webhook through the API and keeps its secret in kv `stripe_hook:<mode>`.
+- Free: home page (predictions and demo heatmap included), leaderboards and all tools without predictions or drop data. Finished tournaments are free (`paywall.finished`, same rule as `canSee` in app.js). 3 upcoming/live tournaments (predictions + strategy) and 3 rotation matches, one time, counted per account, network and browser. Pro $5/month or $50 once: everything incl. Dropspots and Droplab. Droplab: one 24 h trial after a Stripe card check. No refunds.
+- Any new endpoint that returns predictions, drop data or movement paths must be added to `paywall.NEEDS_USE` / `NEEDS_PRO` / `FILTERED`.
+- The /admin "Free access" list (was Droplab access) gets everything free. Discord alerts post predictions: keep that channel private.

@@ -50,9 +50,12 @@ def _b64(b):
     return base64.urlsafe_b64encode(b).decode().rstrip("=")
 
 
-def ticket(user, now=None):
+def ticket(user, now=None, end=None):
     secret = os.environ.get("DROPLAB_SECRET", "").strip()
     if not secret:
         raise ValueError("Droplab access is not set up yet.")
-    body = _b64(json.dumps({"k": "ticket", "sub": user["sub"], "exp": int(now or time.time()) + TICKET_SECONDS}, separators=(",", ":")).encode())
+    p = {"k": "ticket", "sub": user["sub"], "exp": int(now or time.time()) + TICKET_SECONDS}
+    if end:
+        p["end"] = int(end)   # access ends then (trial, paid month): Droplab's cookie must not outlive it
+    body = _b64(json.dumps(p, separators=(",", ":")).encode())
     return body + "." + _b64(hmac.new(secret.encode(), body.encode(), hashlib.sha256).digest())

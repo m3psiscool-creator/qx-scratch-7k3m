@@ -67,8 +67,18 @@ pre{background:var(--sf2);border-radius:12px;padding:12px;font-size:.78rem;overf
   </div>
 
   <div class="card" style="margin-top:14px">
-    <h2>Droplab access</h2>
-    <p class="small">Only these Google accounts can open droplab.fncslab.com. Removing one takes effect within 12 hours.</p>
+    <h2>Paid plans (Stripe)</h2>
+    <p id="pwstate" class="small">…</p>
+    <p class="small">1. Add your own account under "Free access" below.<br>
+    2. Switch paid plans on. If Stripe has no webhook for this site yet, it is created for you.<br>
+    3. In test mode, buy Pro with a test card from a second account before using live keys.</p>
+    <div class="row" style="margin-top:10px"><button id="pwon">Switch paid plans on</button><button class="sec" id="pwtax">Collect sales tax: off</button></div>
+    <p id="pwmsg" class="small" style="margin-top:8px"></p>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h2>Free access</h2>
+    <p class="small">These Google accounts get everything for free, including Droplab. Until paid plans are on, only they can open Droplab. Removing one takes effect within 12 hours.</p>
     <p id="dlwarn" class="small bad" hidden>The DROPLAB_SECRET setting is missing, so nobody can enter.</p>
     <div id="dllist" style="margin-top:10px;display:flex;flex-direction:column;gap:8px"></div>
     <div class="row" style="margin-top:10px"><input id="dlemail" type="email" list="dlusers" placeholder="Google account email" autocomplete="off" style="flex:1;min-width:220px"><datalist id="dlusers"></datalist><button id="dladd">Give access</button></div>
@@ -153,6 +163,19 @@ function dcShow(d){
 const dcSet=async url=>{const d=await api("/api/admin/discord",{method:"POST",body:JSON.stringify({url})});dcShow(d);if(!d.error)$("#dcurl").value=""};
 $("#dcsave").onclick=e=>act(e.target,async()=>{const u=$("#dcurl").value.trim();if(u)await dcSet(u)});
 $("#dcoff").onclick=e=>act(e.target,()=>dcSet(""));
-async function start(){const d=await load();if(d){dlShow(await api("/api/admin/droplab"));dcShow(await api("/api/admin/discord"))}}
+let PW=null;
+function pwShow(d){
+  if(!d||d.unauthorized) return;
+  const m=$("#pwmsg");
+  if(d.error){m.className="small bad";m.textContent=d.error;return}
+  PW=d; m.className="small bad"; m.textContent=d.last_error?"Last Stripe error ("+new Date(d.last_error.at*1000).toLocaleString()+"): "+d.last_error.message:"";
+  $("#pwstate").textContent=(d.on?"Paid plans are ON.":"Paid plans are OFF: everything is open.")+" Stripe: "+(d.key?(d.mode||"unknown")+" mode key, webhook "+(d.webhook?"connected.":"not created yet."):"no key.");
+  $("#pwon").textContent=d.on?"Switch paid plans off":"Switch paid plans on";
+  $("#pwtax").textContent="Collect sales tax: "+(d.tax?"on":"off");
+}
+const pwSet=async body=>pwShow(await api("/api/admin/paywall",{method:"POST",body:JSON.stringify(body)}));
+$("#pwon").onclick=e=>act(e.target,async()=>{if(PW)await pwSet({on:!PW.on})});
+$("#pwtax").onclick=e=>act(e.target,async()=>{if(PW)await pwSet({tax:!PW.tax})});
+async function start(){const d=await load();if(d){pwShow(await api("/api/admin/paywall"));dlShow(await api("/api/admin/droplab"));dcShow(await api("/api/admin/discord"))}}
 start();
 </script></body></html>

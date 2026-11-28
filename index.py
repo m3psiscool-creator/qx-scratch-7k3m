@@ -8,7 +8,7 @@ import time
 from fastapi import FastAPI, Header, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from fngameanalyzer import alerts, art, auth, signin, collector, config, droplab, drops, insights, me, service, storage, strategy, tracks
+from fngameanalyzer import alerts, art, auth, billing, signin, collector, config, droplab, drops, insights, me, paywall, service, storage, strategy, tracks
 
 app = FastAPI()
 
@@ -25,7 +25,7 @@ CACHE_TTL = {"/api/predict": 120, "/api/bubble": 120, "/api/home": 20, "/api/liv
 # API paths anyone may call (sign-in itself, the tournament pictures, the calendar feed, aggregate numbers for the signed-out home page)
 OPEN_API = ("/api/auth/", "/api/public/", "/api/art", "/api/calendar.ics")
 # these check their own key (owner/worker/cron endpoints)
-SELF_AUTH = ("/api/admin/", "/api/tick", "/api/login")
+SELF_AUTH = ("/api/admin/", "/api/tick", "/api/login", "/api/stripe/")
 MAIN_HOST = "fncslab.com"
 ALT_HOSTS = {"www.fncslab.com", "fncslab.org", "www.fncslab.org", "fncslab.info", "www.fncslab.info", "fncslab.store", "www.fncslab.store"}
 
@@ -60,15 +60,23 @@ async def meter(request, call_next):
     if host in ALT_HOSTS:   # one address for the site: the other domains send visitors to fncslab.com
         q = ("?" + request.url.query) if request.url.query else ""
         return RedirectResponse("https://" + MAIN_HOST + request.url.path + q, status_code=308)
-    path = request.url.path
+    path = request.scope["path"]   # the path the router uses (request.url can be swayed by the Host header)
     gated = path.startswith("/api/") and not path.startswith(OPEN_API)
+    walled = path in paywall.NEEDS_USE or path in paywall.NEEDS_PRO or path in paywall.FILTERED
     if gated and request.method != "OPTIONS" and not path.startswith(SELF_AUTH):
         tok = request.headers.get("authorization", "")
-        if not (_is_admin(request.headers.get("x-admin-key")) or signin.verify(tok[7:] if tok.lower().startswith("bearer ") else tok)):
+        owner = _is_admin(request.headers.get("x-admin-key"))
+        user = signin.verify(tok[7:] if tok.lower().startswith("bearer ") else tok)
+        if not (owner or user):
             return JSONResponse({"error": "Sign in required."}, status_code=401, headers={"Cache-Control": "no-store"})
+        request.state.user, request.state.owner = user, owner
+        if walled and not owner:
+            refused = _paywall_check(path, request.query_params, user)
+            if refused:
+                return refused
     resp = await call_next(request)
-    ttl = CACHE_TTL.get(request.url.path)
-    if request.url.path.startswith("/api/status"):
+    ttl = None if walled else CACHE_TTL.get(path)   # locked answers are never reused: unlocking must show at once
+    if path.startswith("/api/status"):
         resp.headers["Cache-Control"] = "no-store"
     if ttl and request.method == "GET" and resp.status_code == 200 and "x-admin-key" not in request.headers:
         if gated:   # answers only for signed-in visitors: never stored in a shared cache
@@ -95,6 +103,32 @@ def _is_admin(key):
 
 def _err(e, code=200):
     return JSONResponse({"error": str(e)}, status_code=code)
+
+
+def _paywall_check(path, query, user):
+    """A 402 answer if this signed-in visitor may not have this data, else None. Fails closed."""
+    try:
+        if not paywall.on():
+            return None
+        if path in paywall.NEEDS_PRO and not paywall.is_pro(user):
+            lock = {"kind": "pro"}
+        elif path in paywall.NEEDS_USE:
+            kind, param = paywall.NEEDS_USE[path]
+            item = query.get(param, "")
+            if paywall.may_see(user, kind, item):
+                return None
+            lock = {"kind": kind, "id": item}
+        else:
+            return None
+    except Exception:
+        return JSONResponse({"error": "Access could not be checked. Try again."}, status_code=503, headers={"Cache-Control": "no-store"})
+    return JSONResponse({"error": "Locked.", "locked": lock}, status_code=402, headers={"Cache-Control": "no-store"})
+
+
+def _ids(req):
+    """(network, browser) identifiers used to limit free uses to one set per person. Vercel sets x-real-ip itself."""
+    ip = req.headers.get("x-real-ip") or req.headers.get("x-forwarded-for", "").split(",")[0] or (req.client.host if req.client else "")
+    return paywall.network_id(ip), paywall.device_id(req.headers.get("x-device"))
 
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
@@ -145,17 +179,19 @@ def _bearer(authorization):
 
 @app.get("/api/droplab/access")
 def droplab_access(authorization: str = Header(default="")):
-    return _api(lambda: {"allowed": droplab.allowed(_bearer(authorization))})
+    # with Pro on sale everyone sees the menu entry; otherwise only the accounts the owner listed
+    return _api(lambda: {"allowed": paywall.on() or droplab.allowed(_bearer(authorization))})
 
 
 @app.post("/api/droplab/ticket")
 def droplab_ticket(authorization: str = Header(default="")):
-    """A one-minute pass into droplab.fncslab.com, for Google accounts the owner listed."""
+    """A one-minute pass into droplab.fncslab.com: listed accounts, Pro, or a running free trial."""
     u = _bearer(authorization)
     try:
-        if not droplab.allowed(u):
+        end = paywall.droplab_until(u)
+        if end == 0:
             return _err("This Google account does not have access to Droplab.", 403)
-        return {"ticket": droplab.ticket(u), "url": droplab.URL}
+        return {"ticket": droplab.ticket(u, end=end), "url": droplab.URL}
     except Exception as e:
         return _err(e)
 
@@ -193,6 +229,95 @@ async def admin_discord_set(req: Request, x_admin_key: str = Header(default=""))
         return JSONResponse({"error": "unauthorized"}, status_code=401)
     try:
         return alerts.connect((await req.json()).get("url"))
+    except Exception as e:
+        return _err(e)
+
+
+# ---- Pro: what this visitor has, spending free uses, the trial and Stripe ------------------------------------------------
+@app.get("/api/plan")
+def api_plan(req: Request):
+    return _api(lambda: paywall.status(req.state.user, *_ids(req)))
+
+
+async def _act(req, fn):
+    """A signed-in visitor's action: fn(user, body)."""
+    if not req.state.user:
+        return _err("Sign in required.", 401)
+    try:
+        return fn(req.state.user, await req.json())
+    except (ValueError, PermissionError) as e:
+        return _err(e)
+    except Exception:
+        return _err("Something went wrong. Try again.")
+
+
+@app.post("/api/unlock")
+async def api_unlock(req: Request):
+    def go(user, b):
+        kind, item = str(b.get("kind", "")), str(b.get("id", ""))[:200]
+        if not paywall.on() or paywall.may_see(user, kind, item):
+            return {"ok": True}
+        if kind == "cutoff" and not storage.get_window(item):
+            raise ValueError("Unknown tournament.")
+        if kind == "rotation" and not storage.tracks_get(item):
+            raise ValueError("That game has no movement data.")
+        return {"ok": True, "left": paywall.unlock(user, kind, item, *_ids(req))}
+    return await _act(req, go)
+
+
+@app.post("/api/checkout")
+async def api_checkout(req: Request):
+    return await _act(req, lambda u, b: {"url": billing.checkout(u, str(b.get("plan", "")), b.get("agree") is True)})
+
+
+@app.post("/api/trial/card")
+async def api_trial_card(req: Request):
+    return await _act(req, lambda u, b: {"url": billing.card_check(u, *_ids(req))})
+
+
+@app.post("/api/trial/start")
+async def api_trial_start(req: Request):
+    def go(user, b):
+        if not paywall.on():
+            raise ValueError("Trials are not open yet.")
+        return {"ok": True, "until": paywall.start_trial(user, *_ids(req))}
+    return await _act(req, go)
+
+
+@app.post("/api/subscription/cancel")
+async def api_subscription_cancel(req: Request):
+    return await _act(req, lambda u, b: billing.cancel(u))
+
+
+@app.post("/api/stripe/webhook")
+async def stripe_webhook(req: Request):
+    payload = await req.body()
+    try:
+        event = billing.verify(payload, req.headers.get("stripe-signature"))
+    except Exception:
+        return _err("bad signature", 400)
+    try:
+        billing.handle(event)
+    except Exception:
+        return _err("not processed", 500)   # Stripe retries
+    return {"ok": True}
+
+
+@app.get("/api/admin/paywall")
+def admin_paywall(x_admin_key: str = Header(default="")):
+    if not _is_admin(x_admin_key):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    return _api(billing.admin_status)
+
+
+@app.post("/api/admin/paywall")
+async def admin_paywall_set(req: Request, x_admin_key: str = Header(default="")):
+    """Owner only: {on?, tax?}."""
+    if not _is_admin(x_admin_key):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    try:
+        b = await req.json()
+        return billing.admin_set(b.get("on"), b.get("tax"))
     except Exception as e:
         return _err(e)
 
@@ -268,6 +393,11 @@ def landing_js():
     return _file("landing.js", "application/javascript; charset=utf-8")
 
 
+@app.get("/plans.js")
+def plans_js():
+    return _file("plans.js", "application/javascript; charset=utf-8")
+
+
 @app.get("/pages.js")
 def pages_js():
     return _file("pages.js", "application/javascript; charset=utf-8")
@@ -326,8 +456,19 @@ def api_players(q: str = "", category: str = ""):
 
 
 @app.get("/api/fncs")
-def api_fncs():
-    return _api(insights.fncs)
+def api_fncs(req: Request):
+    def f():
+        rows = insights.fncs()
+        if paywall.on() and not req.state.owner:
+            user = req.state.user
+            rec = paywall.account(user["sub"])
+            for r in rows:
+                if not paywall.may_see(user, "cutoff", r["window_id"], rec):
+                    for a in r["advance"]:
+                        if a["predicted"]:
+                            a["predicted"], a["locked"] = None, True
+        return rows
+    return _api(f)
 
 
 @app.get("/api/accuracy")
@@ -544,8 +685,17 @@ def api_tracks_window(window: str):
 
 
 @app.get("/api/tracks/playerwindow")
-def api_tracks_playerwindow(window: str, account: str):
-    return _api(tracks.player_window, window, account)
+def api_tracks_playerwindow(window: str, account: str, req: Request):
+    def f():
+        out = tracks.player_window(window, account)
+        if paywall.on() and not req.state.owner:
+            user = req.state.user
+            rec = paywall.account(user["sub"])
+            for g in out["games"]:
+                if not paywall.may_see(user, "rotation", g["session"], rec):
+                    g.update(path=[], death=None, locked=True)
+        return out
+    return _api(f)
 
 
 @app.get("/api/tracks/recent")
@@ -793,9 +943,10 @@ async def seed_window(req: Request, x_admin_key: str = Header(default="")):
 
 # the public pages have real addresses (search engines, shared links, Google's consent screen): title and description per page
 PUBLIC_PAGES = {
+    "plans": ("Pro and pricing", "What is free on FNCS Lab, the free uses, and Pro for $5 a month or $50 once."),
     "about": ("About", "What FNCS Lab is: cutoff predictions, strategy, drop spots and rotations for Fortnite tournaments."),
     "how": ("How it works", "Where FNCS Lab's numbers come from and what they mean: data, cutoff predictions, contest rate and limits."),
-    "faq": ("FAQ", "Short answers about FNCS Lab: price, data sources, safety and prediction accuracy."),
+    "faq": ("FAQ", "Short answers about FNCS Lab: pricing, data sources, safety and prediction accuracy."),
     "privacy": ("Privacy policy", "What FNCS Lab collects, what stays in your browser and your choices."),
     "terms": ("Terms of use", "The terms for using FNCS Lab."),
     "contact": ("Contact", "Report a bug, ask a question or ask for your data to be removed."),

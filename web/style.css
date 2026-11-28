@@ -666,3 +666,21 @@ body:not(.droplab-ok) [data-p="droplab"]{display:none!important}
   .lb-table th.n,.lb-table td.n{width:42px}
   .lb-team div{flex-direction:column;gap:0;font-size:.84rem;overflow-wrap:anywhere}
 }
+
+/* ---- Pro: locked areas (the blurred shapes are decoration, never real data) and the pricing page */
+.lock{position:relative;min-height:240px;border-radius:16px;overflow:hidden;background:var(--sf2)}
+.lock-blur{position:absolute;inset:0;filter:blur(9px);opacity:.55;padding:22px;display:flex;align-items:flex-end;gap:10px}
+.lock-blur i{flex:1;border-radius:8px 8px 0 0;background:var(--ac)}
+.lock-card{position:relative;max-width:440px;margin:0 auto;padding:28px 20px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;min-height:240px}
+.lock-card h3{margin:0}
+.lock-card p{margin:0}
+.blurred{filter:blur(5px);user-select:none}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin:0 0 16px}
+.plans>div{background:var(--sf);border:1px solid var(--line);border-radius:20px;padding:22px;display:flex;flex-direction:column;gap:10px}
+.plans .price{font-size:2rem;font-weight:800}
+.plans .price small{font-size:.9rem;color:var(--mut);font-weight:600}
+.plans ul{margin:0;padding-left:18px}
+.plans button{margin-top:auto}
+.agree{display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;font-weight:400;color:var(--tx)}
+.agree input{width:auto;margin:3px 0 0}
+

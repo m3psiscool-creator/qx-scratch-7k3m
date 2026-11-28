@@ -12,6 +12,8 @@ let FAVS = new Set(store.get("favs", []));
 
 function every(ms, fn) { timers.push(setInterval(fn, ms)); }
 function clearAll() { timers.forEach(clearInterval); timers = []; destroyCharts(); }
+// finished tournaments are open to everyone; only upcoming and live ones cost a free use (same rule as paywall.finished)
+const canSee = w => (w.status !== "upcoming" && !ACTIVE.includes(w.status)) || isOpen("cutoff", w.window_id);
 const pill = s => `<span class="pill ${ACTIVE.includes(s) ? "live" : s === "upcoming" ? "up" : ""}">${esc(s)}</span>`;
 const link = (id, text, tab) => `<a href="#/t/${encodeURIComponent(id)}${tab ? "/" + tab : ""}">${esc(text)}</a>`;
 function countdowns() { $$("[data-cd]").forEach(el => { el.textContent = dur(el.dataset.cd - Date.now() / 1000); }); }
@@ -20,7 +22,7 @@ setInterval(() => { countdowns(); const c = $("#clock"); if (c) c.textContent = 
 // ---------------------------------------------------------------- shell: navigation, theme, region
 const NAV = [
   { g: "", items: [["home", "Home", "home", "#/"]] },
-  { g: "Plan", items: [["strategy", "Strategy", "target", "#/strategy"], ["me", "My results", "user", "#/me"], ["drops", "Dropspots", "map", "#/drops"], ["droplab", "Droplab", "pin", "#/droplab"], ["rotations", "Rotations", "route", "#/rotations"], ["schedule", "Schedule", "cal", "#/schedule"], ["fncs", "FNCS", "trophy", "#/fncs"]] },
+  { g: "Plan", items: [["strategy", "Strategy", "target", "#/strategy"], ["me", "My results", "user", "#/me"], ["plans", "Pro", "bolt", "#/plans"], ["drops", "Dropspots", "map", "#/drops"], ["droplab", "Droplab", "pin", "#/droplab"], ["rotations", "Rotations", "route", "#/rotations"], ["schedule", "Schedule", "cal", "#/schedule"], ["fncs", "FNCS", "trophy", "#/fncs"]] },
   { g: "Research", items: [["archive", "Archive", "archive", "#/archive"], ["classes", "Gamemodes", "layers", "#/classes"], ["players", "Players", "user", "#/players"]] },
 ];
 const MOBILE = ["home", "strategy", "schedule", "archive"];
@@ -318,6 +320,7 @@ async function tournament(id, tab) {
   if (w.error) return app.innerHTML = `<div class="card err">${esc(w.error)}</div>`;
   TW = w; TPAGE = 0; TQ = "";
   TTOP = w.goal ? w.goal.rank : (w.advance && w.advance[0] ? w.advance[0][0] : 100);
+  await loadPlan();
   app.innerHTML = `
   <div class="crumb"><a href="#/schedule">Schedule</a> › ${esc(w.region)}</div>
   <div class="card" data-art="${esc(w.window_id)}" data-fam="${esc(w.family)}"><div class="hd" style="margin:0"><div><h1 style="font-size:1.45rem">${star(w.window_id)}${esc(w.name)}</h1>
@@ -333,7 +336,7 @@ async function tournament(id, tab) {
   loadSessions(w, tab);
   stripMe(); if (open) every(180000, () => stripMe(true));   // your own result, checked automatically on every event page
   if (tab === "overview") await tabOverview(w, open);
-  else if (tab === "strategy") await tabStrategy(w, open);
+  else if (tab === "strategy") { if (canSee(w)) await tabStrategy(w, open); else lockBox($("#panel"), "cutoff", w.window_id, "The strategy plan and predictions for this tournament"); }
   else if (tab === "predictions") await tabPredictions(w, open);
   else if (tab === "leaderboard") await tabLeaderboard(w, open);
   else $("#panel").innerHTML = rewardsCard(w);
@@ -350,9 +353,11 @@ async function tabOverview(w, open) {
     <p class="small">Paid: ${payoutText(w)}</p><a href="#/t/${wid}/rewards">All rewards ›</a></div>
   <div class="card"><div class="hd"><h2>Points needed</h2></div><div id="th"></div></div></div>
   <div class="card"><details><summary class="small" style="cursor:pointer">Scoring rules</summary><p class="small">${esc(w.scoring || "Not published.")}</p><p class="small">Games started before the end still count, and can finish up to about 22 minutes later (the "last queue").</p></details></div>`;
-  if (goal) await predictInto($("#ovpred"), goal.rank, { compact: true });
+  const seen = canSee(w);
+  if (goal && seen) await predictInto($("#ovpred"), goal.rank, { compact: true });
+  else if (goal) lockBox($("#ovpred"), "cutoff", w.window_id, "The predicted cutoff for this tournament");
   await thresholds(true);
-  if (open) every(120000, () => { if (goal) predictInto($("#ovpred"), goal.rank, { compact: true, quiet: true }); thresholds(true); });
+  if (open) every(120000, () => { if (goal && seen) predictInto($("#ovpred"), goal.rank, { compact: true, quiet: true }); thresholds(true); });
 }
 async function tabPredictions(w, open) {
   const presets = [1, 10, 35, 50, 100, 250, 500, 1000, 2000, 3000, 5000, 7500, 10000];
@@ -367,6 +372,16 @@ async function tabPredictions(w, open) {
   ${chartCard("ch2", "Points needed over time", "how the cutoffs have grown during this window", { cls: "tall", table: false, zoom: true, ctrl: `<div class="seg" id="rngseg">${[[0, "Whole window"], [3, "Last 3 hours"], [1, "Last hour"], [0.5, "Last 30 min"]].map(([h, l]) => `<button data-h="${h}" class="${h === TRANGE ? "on" : ""}">${l}</button>`).join("")}</div><small>Click a legend item to hide a rank</small>` })}
   <div class="card"><div class="hd"><h2>Thresholds</h2></div><div id="th"></div></div>
   <div class="card" id="bubblecard" style="display:none"><div class="hd"><h2>Bubble: who is in the race</h2></div><div id="bubble"></div></div>`;
+  if (!canSee(w)) {   // predictions locked: the real scores over time and the thresholds stay open
+    const keep = [$("#ch2").closest(".card"), $("#th").closest(".card")];
+    $("#panel").innerHTML = '<div class="card" id="plock"></div>';
+    keep.forEach(c => $("#panel").appendChild(c));
+    lockBox($("#plock"), "cutoff", w.window_id, "The rank calculator, predicted cutoffs and bubble for this tournament");
+    $$("#rngseg button").forEach(b => b.onclick = () => { TRANGE = +b.dataset.h; $$("#rngseg button").forEach(x => x.classList.toggle("on", x === b)); const cv = $("#ch2"); if (cv) cv.dataset.sig = ""; timeChart(); });
+    await Promise.all([timeChart(), thresholds(true)]);
+    if (open) every(60000, () => { timeChart(); thresholds(true); });
+    return;
+  }
   $("#go").onclick = () => { predict(); bubble(); };
   $$("[data-r]").forEach(b => b.onclick = () => { $("#x").value = b.dataset.r; predict(); bubble(); });
   $$("#ladseg button").forEach(b => b.onclick = () => { LADLOG = b.dataset.s === "log"; store.set("ladlog", LADLOG); $$("#ladseg button").forEach(x => x.classList.toggle("on", x === b)); const cv = $("#ch"); if (cv) cv.dataset.sig = ""; ladderChart(); });
@@ -676,7 +691,7 @@ async function fncs() {
   const groups = {}; rows.forEach(w => (groups[w.name.split(" · ")[0]] ||= []).push(w));
   app.innerHTML = head("FNCS tracker" + (REGION ? " · " + REGION : ""), "Qualifiers → Heats → Last Chance → Final. For each window: the places that advance, the real cutoff once finished, and the predicted cutoff while it runs.") +
     Object.entries(groups).map(([g, ws]) => `<div class="card"><div class="hd"><h2>${esc(g)}</h2></div>${table(["Start", "Region", "Window", "Status", "Games", "Advancement cutoffs", ""], ws.map(w => [fmt(w.begin), w.region, link(w.window_id, w.name.split(" · ").slice(1).join(" · ") || w.name), pill(w.status), w.match_cap || "?",
-      w.advance.map(a => `Top ${a.rank}: ${a.actual != null ? `<b>${nf(a.actual)}</b> pts` : a.predicted ? `~<b>${nf(a.predicted.likely)}</b> <small>(${nf(a.predicted.low)}–${nf(a.predicted.safe)})</small>` : "<small>not yet</small>"}`).join("<br>") || "<small>no cutoff</small>", link(w.window_id, "Plan ›", "strategy")]))}</div>`).join("") || '<div class="card empty">Nothing to show.</div>';
+      w.advance.map(a => `Top ${a.rank}: ${a.actual != null ? `<b>${nf(a.actual)}</b> pts` : a.predicted ? `~<b>${nf(a.predicted.likely)}</b> <small>(${nf(a.predicted.low)}–${nf(a.predicted.safe)})</small>` : a.locked ? `<a href="#/t/${encodeURIComponent(w.window_id)}"><span class="blurred" aria-hidden="true">~000</span> Unlock ›</a>` : "<small>not yet</small>"}`).join("<br>") || "<small>no cutoff</small>", link(w.window_id, "Plan ›", "strategy")]))}</div>`).join("") || '<div class="card empty">Nothing to show.</div>';
 }
 
 // ---------------------------------------------------------------- Accuracy
@@ -773,6 +788,7 @@ async function droplabPage() {
   app.innerHTML = '<div class="card">Opening Droplab…</div>';
   const r = await j("/api/droplab/ticket", { method: "POST" }).catch(() => ({ error: "Could not reach the site." }));
   if (location.hash !== "#/droplab") return;
+  if (!r.ticket && (await loadPlan(true)).paywall && !PLAN.pro) return droplabOffer();
   if (!r.ticket) { app.innerHTML = `<div class="card"><h2>Droplab</h2><p>${esc(r.error || "Droplab could not be opened.")}</p><p class="small">Signed in as ${esc((SESSION && SESSION.user || {}).email || "")}. Droplab is limited to invited accounts.</p><a href="#/">Back to home</a></div>`; return; }
   const f = document.createElement("form"); f.method = "post"; f.action = r.url;
   f.innerHTML = '<input type="hidden" name="ticket">'; f.firstChild.value = r.ticket; document.body.appendChild(f);
@@ -805,7 +821,7 @@ async function route() {
   document.title = "FNCS Lab";
   if (!sessionOk() && p === "droplab") sessionStorage.setItem("after", "#/droplab");   // go there once signed in
   if (!sessionOk()) { window.scrollTo(0, 0); return PUBLIC_PAGES.includes(p) ? publicPage(p) : landing(); }   // everything else is for signed-in visitors only
-  if (PUBLIC_PAGES.includes(p)) { window.scrollTo(0, 0); setNav(p); return publicPage(p); }
+  if (PUBLIC_PAGES.includes(p)) { window.scrollTo(0, 0); setNav(p); publicPage(p); if (p === "plans") await plansPanel(parts[1]); return; }
   const page = p || "home", arg = decodeURIComponent(parts.slice(1).join("/"));
   setNav(page, parts[2]);
   window.scrollTo(0, 0);

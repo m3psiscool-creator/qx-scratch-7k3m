@@ -2,7 +2,7 @@ name: drops
 # Reads the replays of recent tournaments and loads landing spots into the Dropspots tab.
 on:
   schedule:
-    - cron: "17 */6 * * *"
+    - cron: "3 21,3 * * *"   # 3 PM and 9 PM Central standard time (GitHub cron is UTC, so one hour later on the clock during daylight time)
   workflow_dispatch:
     inputs:
       window:

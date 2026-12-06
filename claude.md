@@ -73,7 +73,7 @@ Hosted site that predicts the points needed for any rank (1-10,000) in Fortnite 
 - **Drops job:** works down the candidate list until 6 windows succeed, turns red when none can be processed (usually the Epic login), full replays (Rotations) only for 2 windows per run. `workflow_dispatch` input `purge_from=<map key>` re-reads already-loaded matches and removes them from that map's container atlas (`/api/admin/containers_remove`, `drops.remove_containers`).
 - Grid on/off is remembered across Dropspots and Rotations (`gridPref` in lib.js).
 
-- **Drops job settings (2026-11-26, paid Neon plan):** every 6 h, 600 matches per window per run, scheduled runs 90 min (manual 290), EU/NAC only, safety stop at 100,000 MB of reads a month. It had been off 18-26 Nov: schedule commented out after the quota outage, and the sign-in gate made `windows.mjs` get 401 (it now sends `ADMIN_KEY`). Any new worker call to a gated `/api/*` path must send the key.
+- **Drops job settings (2026-11-26, paid Neon plan):** at 3 PM and 9 PM CST (21:03 and 03:03 UTC; every 6 h before 2026-12-06), 600 matches per window per run, scheduled runs 90 min (manual 290), EU/NAE (NAC before season 44), safety stop at 100,000 MB of reads a month. It had been off 18-26 Nov: schedule commented out after the quota outage, and the sign-in gate made `windows.mjs` get 401 (it now sends `ADMIN_KEY`). Any new worker call to a gated `/api/*` path must send the key.
 
 - **Leaderboard** (2026-11-26): kills and wins come from each entry's stored games (`rules.tally`); the live board is the collector's kv `board:<window>` (all ranks). Evaluation cups (`WORKSHOP`) and skin cups are collected even without rewards (`collector.ALWAYS`): eval round 2 has no goal and was skipped before.
 

@@ -6,7 +6,7 @@
   const COLORS = { dive: '#a78bfa', opening: '#38bdf8', glide: '#38bdf8' };
   const PHASES = { dive: 'Skydive', opening: 'Glider opening', glide: 'Gliding' };
   const BUS = '#2f8cff';
-  let meta, surface, base, hd;
+  let meta, surface, base, hd, pois = [];
   let gameMap = null;      // the in-game map picture, loaded the first time it is asked for
   let picture = 'detailed';
   try { if (localStorage.getItem('droplab.map') === 'game') picture = 'game'; } catch (e) { /* storage blocked: start detailed */ }
@@ -45,6 +45,7 @@
       hd = await (await fetch('data/hd/hd.json', { cache: 'no-cache' })).json();
       base = await load(`data/hd/base.jpg?v=${hd.v}`);
     } catch (e) { return closed('The map data could not be loaded. Reload the page.'); }
+    try { pois = await (await fetch(`data/pois.json?v=${meta.measured}`)).json(); } catch (e) { pois = []; }   // names are a bonus: the planner works without them
     $('status').textContent = `Battle Royale · version ${live} · data measured ${meta.measured}`;
     $('app').hidden = false;
     hint(); render(); resize(); home(); showPicture(picture);
@@ -207,9 +208,29 @@
     ctx.textAlign = 'left'; ctx.font = '600 12px system-ui'; pill(cx - (ctx.measureText(`${h}°`).width + 14) / 2, y + 54, `${h}°`, '#ef4444');
   }
 
+  // place names: the named places always, the small landmarks once you are zoomed in; a label that would sit on another is skipped
+  function names() {
+    const taken = [];
+    ctx.font = '700 13px system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    for (const big of [true, false]) {
+      if (!big && view.z < 3) break;
+      ctx.font = big ? '700 13px system-ui' : '600 11px system-ui';
+      for (const p of pois) {
+        if (p.big !== big) continue;
+        const q = toScreen(p), w = ctx.measureText(p.name).width, x = q.x - w / 2, y = q.y;
+        if (x + w < 0 || x > W || y < -10 || y > H + 10) continue;
+        if (taken.some((r) => x < r[2] && x + w > r[0] && y - 8 < r[3] && y + 8 > r[1])) continue;
+        taken.push([x - 2, y - 8, x + w + 2, y + 8]);
+        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(8,10,20,.85)'; ctx.strokeText(p.name, x, y);
+        ctx.fillStyle = big ? '#fff' : '#e4e1f5'; ctx.fillText(p.name, x, y);
+      }
+    }
+  }
+
   function paint() {
     if (!base) return;
     paintMap();
+    names();
     const f = flights[0];
     if (bus.length === 2) busLine(toScreen(bus[0]), toScreen(bus[1]));
     else if (bus.length === 1 && hover) {

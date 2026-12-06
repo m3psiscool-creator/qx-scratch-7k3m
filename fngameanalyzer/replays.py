@@ -92,6 +92,7 @@ def matches(window_id, pages=100):
     except Exception:
         tdone, tany = [], []
     out = sorted(sessions.values(), key=lambda r: r["end"] or "")
+    storage.kv_set("drops_total:" + window_id, len(out))   # shown on Dropspots as "matches parsed: x of y"
     return {"window_id": window_id, "begin": w["begin"], "end": w["end"], "final": bool(w["final"]), "playlist": (w.get("meta") or {}).get("playlist"),
             "game_type": (w.get("meta") or {}).get("game_type"),
             "sessions": out, "done": sorted(done & set(sessions)), "cdone": cdone, "tdone": tdone, "tany": tany, "pages": total}

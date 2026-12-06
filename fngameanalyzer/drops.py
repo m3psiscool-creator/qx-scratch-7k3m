@@ -314,9 +314,38 @@ def map_info(window_id):
             "begin": w["begin"], "end": w["end"], "final": bool(w["final"]),
             "playlist": playlist, "game_type": meta.get("game_type"), "mode": meta.get("mode"), "build": build, "codename": codename,
             "label": label, "match_cap": meta.get("match_cap"), "goal": service.goal_of(meta),
-            "map": rec, "map_check": check, "landings": (avail.get(window_id) or (0, 0))[0], "games": (avail.get(window_id) or (0, 0))[1],
+            "map": rec, "map_check": check, "parsed": _parsed(window_id), "landings": (avail.get(window_id) or (0, 0))[0], "games": (avail.get(window_id) or (0, 0))[1],
             "note": (None if rec.get("image") else
                      f"No picture of this map is available yet{' (' + codename + ')' if codename else ''}: a map picture is only shown when it is a real image of that map.")}
+
+
+def _parsed(window_id):
+    """How many of the tournament's matches have been read from replays (total is known once the worker has listed them)."""
+    done = len((storage.kv_get("drops_done:" + window_id) or {}).get("sessions") or [])
+    total = int(storage.kv_get("drops_total:" + window_id) or 0)
+    return {"matches": done, "total": max(total, done) if total else None, "complete": window_id in (storage.kv_get("drops_complete") or {})}
+
+
+# ---------------------------------------------------------------- the Map tab: a map's picture and every container on it
+_MAP_ORDER = ("BR3", "BR2", "BR", "BlastBerry", "SourSpawn", "PiperBoot")
+
+
+def maps_list():
+    return {"maps": [{"key": k, "name": MAPS[k]["name"]} for k in _MAP_ORDER if k in MAPS and MAPS[k].get("fit")]}
+
+
+def map_data(key):
+    """The picture of one map and all its containers (chests, rare chests, ammo boxes...), in the same 0-1 square as the picture."""
+    known = MAPS.get(key)
+    if key not in _MAP_ORDER or not known:
+        raise ValueError("Unknown map")
+    br = {"BR": "S42_map", "BR2": "S43_map", "BR3": "S44_map"}.get(key)
+    w = {"window_id": br or "S44_map", "meta": {"game_type": "br", "playlist": ""} if br else {"game_type": "reload", "playlist": key}}
+    sites, M = _sites(w, kinds=CTN_KINDS)
+    return {"key": key, "name": known["name"], "credit": known.get("credit", ""), "image": known["raw"],
+            "fit": _fit_view(known["fit"], _view(known.get("brkey") or key)), "matches": M,
+            "rated": key != "BR3" or int((storage.kv_get("ctn2:BR3") or {}).get("M") or 0) >= MIN_MATCHES,
+            "sites": [{"x": s["x"], "y": s["y"], "rate": s["rate"], "cls": s.get("cls", "chest")} for s in sites]}
 
 
 def events():

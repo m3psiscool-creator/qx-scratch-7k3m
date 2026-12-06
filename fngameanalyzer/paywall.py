@@ -26,7 +26,7 @@ PRICES = {"month": 500, "life": 5000}   # US cents, before tax
 # paths that need one of the viewer's unlocked items: path -> (kind, query parameter holding the item)
 NEEDS_USE = {**{"/api/" + p: ("cutoff", "window") for p in ("predict", "bubble", "safety", "pace", "ladder", "profile", "tempo")},
              "/api/tracks/game": ("rotation", "session")}
-NEEDS_PRO = {"/api/drops/" + p for p in ("grid", "area", "areas", "hotspots", "loot")}
+NEEDS_PRO = {"/api/drops/" + p for p in ("grid", "area", "areas", "hotspots", "loot", "mapdata")}
 FILTERED = {"/api/fncs", "/api/tracks/playerwindow"}   # open to all, locked parts removed from the answer
 
 _on = {"at": 0.0, "v": False}

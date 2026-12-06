@@ -711,3 +711,9 @@ button.inv-opt:hover{background:var(--sf);border-color:var(--ac)}button.inv-opt.
 .inv-stat span{display:block;font-size:.8rem;color:var(--mut)}.inv-stat b{font-size:1.35rem}
 .pg .pro-fine{max-width:640px;margin:26px auto 0;text-align:center;font-size:.8rem;color:var(--mut)}
 
+
+/* Map tab */
+.mp-kind{display:inline-flex;align-items:center;gap:6px;opacity:.55}
+.mp-kind.on{opacity:1;background:var(--sf3)!important;color:var(--tx)!important;border-color:var(--ac)!important;box-shadow:inset 0 0 0 1px var(--ac)}
+.mp-kind img{width:20px;height:20px}
+.mp-card .dr-canvas{max-width:900px;margin:0 auto}

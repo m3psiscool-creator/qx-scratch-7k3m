@@ -2,7 +2,7 @@
 // Dropspots: where teams landed in a tournament, for the teams that qualified and for everyone.
 // Landing rows are loaded by the owner (docs/dropspots-data.md); this page only reads them.
 const DR = { wid: null, info: null, grid: null, hot: null, area: null, top: 100, game: 0, mode: "move", z: 1, ox: 0, oy: 0, poly: null, draft: null, hover: null,
-  layers: { q: true, all: true, chests: true }, loot: null, areas: null, mark: null, blur: 5, alpha: 0.9, img: null, imgUrl: "", heat: {}, S: 700, sortBy: "landings", fq: "", freg: "" };
+  loot: null, areas: null, mark: null, blur: 5, alpha: 0.9, img: null, imgUrl: "", heat: {}, S: 700, sortBy: "landings", fq: "", freg: "" };
 const MODES = [["move", "Move"], ["box", "Box"], ["draw", "Draw"]];
 
 async function dropsPage(wid) {
@@ -59,13 +59,20 @@ function warp(im, f) {
   x.drawImage(im, -f.L * S / 2, -f.L * S / 2, f.L * S, f.L * S);
   return c;
 }
+// how many of the tournament's matches have been read from replays
+function parsedKpi(p) {
+  if (!p) return "";
+  const share = p.total ? Math.min(1, p.matches / p.total) : null;
+  const note = share != null ? `${pc(share, 0)} of the matches${p.complete ? " · finished" : ""}` : p.complete ? "finished reading" : p.matches ? "still reading" : "not started";
+  return `<div class="kpi"><div class="l">Matches parsed</div><div class="v" style="font-size:1.1rem">${nf(p.matches)}${p.total ? " of " + nf(p.total) : ""}</div><div class="d">${note}</div>${share != null ? `<div style="height:6px;border-radius:99px;background:var(--sf3);margin-top:6px;overflow:hidden"><div style="height:100%;width:${Math.round(share * 100)}%;background:var(--ac)"></div></div>` : ""}</div>`;
+}
 function infoCard(i) {
   const m = i.map;
   return `<div class="card"><div class="hd"><h2>${esc(i.name)} <span class="pill">${esc(i.region)}</span></h2><span class="sub">${fmt(i.begin)}</span></div>
     <div class="kpis" style="margin:0"><div class="kpi"><div class="l">Map</div><div class="v" style="font-size:1.1rem">${esc(m && m.name ? m.name : i.label)}</div><div class="d">${m && m.credit ? esc(m.credit) : i.note ? esc(i.note) : ""}${i.map_check && i.map_check.status === "mismatch" ? `<br><span class="err">⚠ The saved picture does not match where teams landed (${pc(i.map_check.on_land, 0)} on land), so it is hidden. This event may use a different map.</span>` : ""}</div></div>
       <div class="kpi"><div class="l">Playlist</div><div class="v" style="font-size:.95rem;word-break:break-all">${esc(i.playlist || "unknown")}</div><div class="d">${i.codename ? "codename " + esc(i.codename) + " · " : ""}${i.build ? "builds on" : "zero build"} · ${esc(i.mode || "")}</div></div>
       <div class="kpi"><div class="l">Format</div><div class="v" style="font-size:1.1rem">${i.match_cap || "?"} games</div><div class="d">${i.goal ? "goal: top " + nf(i.goal.rank) + " (" + esc(i.goal.kind) + ")" : "no single goal"}</div></div>
-      <div class="kpi"><div class="l">Landing data</div><div class="v" style="font-size:1.1rem">${i.landings ? nf(i.landings) + " landings" : "none yet"}</div><div class="d">${i.landings ? i.games + " game" + (i.games === 1 ? "" : "s") + " recorded" : "loads after the event ends"}</div></div></div></div>`;
+      <div class="kpi"><div class="l">Landing data</div><div class="v" style="font-size:1.1rem">${i.landings ? nf(i.landings) + " landings" : "none yet"}</div><div class="d">${i.landings ? i.games + " game" + (i.games === 1 ? "" : "s") + " recorded" : "loads after the event ends"}</div></div>${parsedKpi(i.parsed)}</div></div>`;
 }
 const noData = i => `<div class="card"><div class="hd"><h2>No landing data for this tournament yet</h2></div>
   <p>Landings are read from the match replays of recent tournaments. They are loaded automatically a few hours after an event ends and only for events from roughly the last nine days, because Epic deletes replays after one to two weeks. ${i.final ? "Older events cannot be loaded." : "This event has not finished yet."} Once landings are loaded you get heatmaps of everyone and of the teams that qualified, and you can draw any area on the map.</p>
@@ -92,15 +99,13 @@ function controls() {
   const goal = DR.info.goal ? DR.info.goal.rank : null, chips = [...new Set([...(goal ? [goal] : []), 10, 50, 100, 500, 1000])].sort((a, b) => a - b);
   $("#dcontrols").innerHTML = `<div class="card"><div class="row" style="align-items:flex-end">
     <div style="flex:1"><label>Qualified = finished top…</label><input id="dtop" type="number" min="1" max="10000" value="${DR.top}"></div>
-    <div style="flex:1"><label>Game</label><select id="dgame"><option value="0">All games</option></select></div>
-    <div style="flex:2"><label>Layers</label><div class="chips"><label class="chk" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="lq" checked> <span style="color:#3aa0ff">● Qualified</span></label><label class="chk" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="la" checked> <span style="color:#ffb02e">● Everyone</span></label><label class="chk" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="lc" checked> <span style="color:#5be38a">◉ Chests</span></label></div></div></div>
+    <div style="flex:1"><label>Game</label><select id="dgame"><option value="0">All games</option></select></div></div>
     <div class="chips" style="margin-top:8px"><small>Quick pick:</small>${chips.map(c => `<button class="chip ${c === DR.top ? "on" : ""}" data-t="${c}">${c === goal ? "★ " : ""}Top ${c.toLocaleString()}</button>`).join("")}</div>
     <div class="row" style="margin-top:10px;align-items:center"><div><label>Heat spread</label><input id="dblur" type="range" min="0" max="16" value="${DR.blur}" style="padding:0;min-height:0"></div><div><label>Heat strength</label><input id="dalpha" type="range" min="20" max="100" value="${Math.round(DR.alpha * 100)}" style="padding:0;min-height:0"></div></div></div>`;
   const sel = $("#dgame"); (DR.grid.games || []).forEach(g => sel.insertAdjacentHTML("beforeend", `<option value="${g}">Game ${g}</option>`));
   const redo = () => { DR.top = clamp(Math.round(+$("#dtop").value || 100), 1, 10000); DR.game = +$("#dgame").value; $$("[data-t]").forEach(b => b.classList.toggle("on", +b.dataset.t === DR.top)); refresh(false); };
   $("#dtop").onchange = redo; $("#dgame").onchange = redo;
   $$("[data-t]").forEach(b => b.onclick = () => { $("#dtop").value = b.dataset.t; redo(); });
-  $("#lq").onchange = e => { DR.layers.q = e.target.checked; draw(); }; $("#la").onchange = e => { DR.layers.all = e.target.checked; draw(); }; $("#lc").onchange = e => { DR.layers.chests = e.target.checked; draw(); };
   $("#dblur").oninput = e => { DR.blur = +e.target.value; draw(); }; $("#dalpha").oninput = e => { DR.alpha = +e.target.value / 100; draw(); };
 }
 
@@ -108,7 +113,7 @@ function mapShell() {
   const tips = { move: "Drag to pan, scroll to zoom", box: "Drag a rectangle to see the stats of that area", draw: "Draw any shape freehand to see the stats of that area" };
   $("#dmap").innerHTML = `<div class="dr-stage"><div class="card dr-mapcard"><div class="chips dr-tools"><div class="seg" id="dmodes">${MODES.map(([k, l]) => `<button data-m="${k}" class="${k === DR.mode ? "on" : ""}" title="${tips[k]}">${l}</button>`).join("")}</div>
       <div class="chips"><button class="chip" id="dzi" title="Zoom in">＋</button><button class="chip" id="dzo" title="Zoom out">－</button><button class="chip" id="dreset" title="Reset the view">Reset view</button><button class="chip" id="dclear" title="Remove the selection">Clear selection</button></div></div>
-      <div class="dr-canvas"><canvas id="dc"></canvas></div><div class="small" style="margin-top:8px" id="dhover">Move over the map for the numbers under the pointer.</div></div>
+      <div class="dr-canvas"><canvas id="dc"></canvas></div><div class="small" style="margin-top:8px"><span style="color:#3aa0ff">● Qualified</span> &nbsp; <span style="color:#ffb02e">● Everyone</span> &nbsp; · &nbsp; chests are on the <a href="#/map">Map</a> tab</div><div class="small" style="margin-top:4px" id="dhover">Move over the map for the numbers under the pointer.</div></div>
     <aside class="card dr-side" id="darea"></aside></div>`;
   $$("#dmodes button").forEach(b => b.onclick = () => { DR.mode = b.dataset.m; $$("#dmodes button").forEach(x => x.classList.toggle("on", x === b)); $("#dc").style.cursor = DR.mode === "move" ? "grab" : "crosshair"; });
   $("#dzi").onclick = () => zoomAt(0.5, 0.5, 1.4); $("#dzo").onclick = () => zoomAt(0.5, 0.5, 1 / 1.4);
@@ -146,15 +151,9 @@ function draw() {
   if (DR.img) { x.drawImage(DR.img, px, py, W, W); x.fillStyle = "rgba(8,10,16,0.38)"; x.fillRect(px, py, W, W); }   // dimmed so the heat stands out
   else { x.strokeStyle = cssv("--line"); x.lineWidth = 1; for (let i = 0; i <= 10; i++) { x.beginPath(); x.moveTo(px + W * i / 10, py); x.lineTo(px + W * i / 10, py + W); x.moveTo(px, py + W * i / 10); x.lineTo(px + W, py + W * i / 10); x.stroke(); } x.fillStyle = cssv("--mut"); x.font = "600 12px system-ui"; x.fillText("No picture of this map is available yet", px + 10, py + 20); }
   x.imageSmoothingEnabled = true; x.filter = DR.blur ? `blur(${DR.blur * DR.z / 2}px)` : "none"; x.globalAlpha = DR.alpha;
-  if (DR.layers.all) x.drawImage(heatLayer("all", DR.grid.all), px, py, W, W);
-  if (DR.layers.q) x.drawImage(heatLayer("q", DR.grid.q), px, py, W, W);
+  x.drawImage(heatLayer("all", DR.grid.all), px, py, W, W);
+  x.drawImage(heatLayer("q", DR.grid.q), px, py, W, W);
   x.filter = "none"; x.globalAlpha = 1;
-  if (DR.layers.chests && DR.loot && DR.loot.sites) DR.loot.sites.forEach(c => {
-    const [sx, sy] = toPx(c.x, c.y); if (sx < -10 || sy < -10 || sx > S + 10 || sy > S + 10) return;
-    if (c.rate < (DR.info && DR.info.game_type === "br" ? 0.1 : 0)) return;   // BR chests spawn at random: seen in under 10% of matches = usually not there
-    const t = clamp(c.rate, 0, 1), col = `rgb(${Math.round(70 + 185 * t)},${Math.round(220 - 150 * t)},${Math.round(110 - 40 * t)})`;   // green = rarely looted, red = looted almost every game
-    drawChest(x, sx, sy, Math.min(9, 3 + 1.5 * Math.sqrt(DR.z)), col);
-  });
   { const sel = DR.draft || DR.poly;   // shade everything outside the selected area
     if (sel && sel.length > 2) { x.save(); x.beginPath(); x.rect(px, py, W, W); sel.forEach(([u, v], i) => { const [a, b] = toPx(u, v); i ? x.lineTo(a, b) : x.moveTo(a, b); }); x.closePath(); x.fillStyle = "rgba(4,6,12,0.52)"; x.fill("evenodd"); x.restore(); } }
   if (DR.mark) { const [mx, my] = toPx(DR.mark.x, DR.mark.y); x.beginPath(); x.arc(mx, my, DR.mark.r * S * DR.z, 0, 7); x.setLineDash([6, 4]); x.lineWidth = 2.5; x.strokeStyle = "#fff"; x.stroke(); x.setLineDash([]);

@@ -50,7 +50,7 @@ jobs:
           # scheduled runs stop after 90 minutes (the paid database bills for the time it is awake); manual runs may take 290
           budget=${{ github.event_name == 'schedule' && '5400' || '17400' }}
           if [ -n "${{ github.event.inputs.window }}" ]; then wins="${{ github.event.inputs.window }}"; else wins="$(node worker/windows.mjs 400)"; fi
-          # EU and NAC windows, fewest landings first; each run reads up to "limit" matches per window and later runs carry on until every match is read (already finished matches are skipped). The repo is public (unlimited minutes).
+          # EU and NAE (before season 44: NAC) windows, fewest landings first; each run reads up to "limit" matches per window and later runs carry on until every match is read (already finished matches are skipped). The repo is public (unlimited minutes).
           # windows whose leaderboard Epic no longer serves fail fast and do not count.
           ok=0; good=""; tried=0; SECONDS=0
           for w in $wins; do

@@ -4,7 +4,7 @@
 (function (root) {
   const M = {
     busZ: 80000,          // height you leave the bus at
-    busSpeed: 5340,       // bus, per second
+    busSpeed: 7480,       // bus, per second (44.00: regression of exit positions against exit times in 13 matches, 7300-7510; it was 5340 on 43.11)
     run: 1800,            // fastest horizontal speed, same skydiving and gliding
     // skydive: [fall speed, horizontal speed] pairs that real players hold (straight down is the last one)
     dive: [[2100, 1800], [3400, 1800], [4400, 1800], [4775, 1625], [5190, 1350], [5530, 1000], [5790, 500], [6000, 0]],
@@ -17,6 +17,7 @@
     cutFall: 4000,        // fall speed after cutting: it builds up at `accel` and stops here
     redeploy: 1500,       // the game forces the glider out a second time this far above the ground...
     redeploySecs: 0.6,    // ...and it takes this long to slow you down to the glide fall speed
+    slack: 0.3,           // seconds: a later jump point that is at most this much slower than the fastest one is preferred
     full: 4400,           // steepest dive that still moves forward at full speed
   };
   const DT = 0.05, REACH = 150;   // within 1.5 m counts as on target
@@ -161,6 +162,14 @@
     test(L);
     if (!best) return null;
     for (const step of [1000, 300, 100]) { const c = best.busDist; for (let k = -3; k <= 3; k++) test(c + k * step); }
+    // the best jump point is flat (a few tenths of a second over tens of metres): take the latest one that is about as fast, which
+    // is the steeper, shorter and more repeatable drop, instead of leaving the bus early for a shallow glide
+    const fast = best.total + M.slack;
+    for (let d = best.busDist + 200; d <= L; d += 200) {
+      const from = { x: a.x + ux * d, y: a.y + uy * d }, r = bestFrom(surface, from, to, opts);
+      if (!r || d / M.busSpeed + r.time > fast) break;
+      best = Object.assign(r, { total: d / M.busSpeed + r.time, busDist: d, busTime: d / M.busSpeed });
+    }
     return best;
   }
 

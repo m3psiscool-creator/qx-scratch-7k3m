@@ -35,14 +35,20 @@ MAPS = {
     "BR2": {"name": "Battle Royale island (season 43)", "raw": "/maps/br-island2.jpg", "fit": {"k": 0, "L": 1.06, "cx": 0.53, "cy": 0.52},
             "mask": "br-island2", "min_on_land": 0.8, "rot": 1,
             "credit": "Map: Battle Royale island, Epic Games (overview image from fortnite-api.com)", "brkey": "BR2"},
+    # season 44 (Vega): drawn from the game files (tools/mapfit/make_br3.py, from droplab/data/map.jpg) straight into the turned frame, so the fit is the plain frame;
+    # 96% of the landings of 44.00 replays are on its land
+    "BR3": {"name": "Battle Royale island (season 44)", "raw": "/maps/br-island3.jpg", "fit": {"k": 0, "L": 1.0, "cx": 0.5, "cy": 0.5},
+            "mask": "br-island3", "min_on_land": 0.8, "rot": 1,
+            "credit": "Map: Battle Royale island, Epic Games (map from the game files)", "brkey": "BR3"},
 }
 
 
 def _br(w):
-    """Which Battle Royale picture a window uses: the island changed at season 43."""
+    """Which Battle Royale picture a window uses: the island changed at seasons 43 and 44."""
     import re
     m = re.match(r"S(\d+)_", (w or {}).get("window_id") or "")
-    return "BR2" if m and int(m.group(1)) >= 43 else "BR"
+    n = int(m.group(1)) if m else 0
+    return "BR3" if n >= 44 else "BR2" if n >= 43 else "BR"
 # Maps read straight from the game files (the minimap texture Epic ships, see tools/mapfit/mapdump): the raw picture is sent as it is
 # and the page turns it into the 0-1 frame with "fit" = {k: quarter turns counter-clockwise, L: width of the picture in frames,
 # cx, cy: centre of the picture in the frame}. A map with a fit that was measured is listed here; a map without one is fitted

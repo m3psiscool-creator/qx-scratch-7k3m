@@ -12,6 +12,7 @@
     autoOpen: 10500,      // height above the surface where the glider starts to pull out by itself
     autoOpenSecs: 0.9,    // ...and how long until it is fully open
     glideFall: 500,
+    maxDeploy: 20000,     // the deploy point may never be further than this from the target: further out you are shot down
     full: 4400,           // steepest dive that still moves forward at full speed
   };
   const DT = 0.05, REACH = 150;   // within 1.5 m counts as on target
@@ -52,6 +53,7 @@
       if (h <= 0) {
         if (D - s > REACH) return null;
         note('land', 0);
+        if (mark.deploy && mark.deploy.left > M.maxDeploy) return null;
         if (path) path.push({ t, s, z, phase, ground: z - h });
         return { time: t, D, mark, path };
       }

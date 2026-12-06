@@ -1,5 +1,6 @@
 // Reads a Battle Royale map's levels from the installed game.
 //   terrain <Paks dir> <keys.json> <usmap> scan <level path regex> [max]     -> export types per package, stops after landscape is found
+//   terrain <Paks dir> <keys.json> <usmap> actors <level path regex> <export type regex> <out.tsv>  -> one line per matching actor: type, name, world x y z (level file, then the actor)
 //   terrain <Paks dir> <keys.json> <usmap> heights <level path regex> <out>  -> every landscape component's heights:
 //       double origin x,y,z, scale x,y,z, int32 quads, then (quads+1)^2 uint16 height values; world = origin + (vx*sx, vy*sy, (h-32768)/128*sz)
 using CUE4Parse.Encryption.Aes;
@@ -54,6 +55,31 @@ if (mode == "ls")   // ls <regex>: every file whose path matches
     return;
 }
 if (mode == "render") { Render.Run(provider, args); return; }
+if (mode == "actors")
+{
+    var lrx = new System.Text.RegularExpressions.Regex(args[4]); var trx = new System.Text.RegularExpressions.Regex(args[5], System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    var levels = provider.Files.Keys.Where(k => k.EndsWith(".umap") && lrx.IsMatch(k)).Distinct().OrderBy(k => k).ToList();
+    Console.WriteLine("levels " + levels.Count);
+    using var o = new StreamWriter(args[6]); int n2 = 0, fails = 0, hits = 0;
+    foreach (var f in levels)
+    {
+        try
+        {
+            foreach (var e in provider.LoadPackage(f).GetExports())
+            {
+                if (!trx.IsMatch(e.ExportType)) continue;
+                var root = e.GetOrDefault<UObject>("RootComponent");
+                var loc = root?.GetOrDefault("RelativeLocation", new FVector(double.NaN, 0, 0)) ?? new FVector(double.NaN, 0, 0);
+                o.WriteLine(string.Join("	", e.ExportType, e.Name, loc.X.ToString("F0"), loc.Y.ToString("F0"), loc.Z.ToString("F0"), f.Substring(f.LastIndexOf('/') + 1)));
+                hits++;
+            }
+        }
+        catch (Exception ex) { if (fails++ < 5) Console.WriteLine("fail " + f + " " + ex.Message.Split((char)10)[0]); }
+        if (++n2 % 200 == 0) Console.WriteLine("... " + n2 + " hits " + hits);
+    }
+    Console.WriteLine($"done {n2} levels, {hits} actors, {fails} failed");
+    return;
+}
 var rx = new System.Text.RegularExpressions.Regex(args[4]);
 var list = provider.Files.Keys.Where(k => k.EndsWith(".umap") && rx.IsMatch(k)).Distinct().OrderBy(k => k).Take(mode == "scan" && args.Length > 5 ? int.Parse(args[5]) : 100000).ToList();
 Console.WriteLine("levels " + list.Count);

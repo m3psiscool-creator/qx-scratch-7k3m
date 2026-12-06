@@ -4,6 +4,7 @@ Epic's leaderboard has no location data, so landing rows come from a loader (the
 /api/admin/drops, see docs/dropspots-data.md). This module stores them, aggregates them for the map and
 describes the map an event is played on."""
 import math
+import os
 import re
 import time
 
@@ -753,6 +754,31 @@ def remove_containers(map_key, batch):
     return {"ok": True, "removed": removed, "matches": atlas["M"], "containers": len(atlas["items"])}
 
 
+_placed = {}
+
+
+def _placed_sites(w, kinds, atlas):
+    """Season 44 island: every container placed in the map, read from the game files (fngameanalyzer/data/ctn_BR3.json, made with
+    tools/mapfit/terrain `actors`), so all of them show at once. The positions are exact; the early-looting rate is the replays' once
+    MIN_MATCHES matches of this map were read, until then a flat 0.5 (nothing is known yet)."""
+    if "items" not in _placed:
+        import json
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "ctn_BR3.json")) as f:
+            _placed["items"] = json.load(f)["items"]
+    M = int(atlas.get("M") or 0)
+    seen = atlas.get("items") or {}
+    nrot = _rot_of(w)
+    out = []
+    for name, (u, v) in _placed["items"].items():
+        kind = _kind(name)
+        if kind not in kinds:
+            continue
+        x, y = _turn(u, v, nrot)
+        rate = min(1.0, (seen.get(name) or {}).get("n", 0) / M) if M >= MIN_MATCHES else 0.5
+        out.append({"x": round(float(x), 4), "y": round(float(y), 4), "rate": round(rate, 3), "chests": 1, "cls": kind})
+    return out, max(M, MIN_MATCHES)
+
+
 def _container_sites(w, kinds):
     def load(key):
         hit = _atlas_cache.get(key)
@@ -761,6 +787,8 @@ def _container_sites(w, kinds):
         atlas = storage.kv_get(key) or {}
         _atlas_cache[key] = (time.time(), atlas)
         return atlas
+    if _map_key(w) == "BR3":
+        return _placed_sites(w, kinds, load(_ctn_key(w)))
     new, old = load(_ctn_key(w)), load("ctn:" + _map_key(w))      # v2 keeps positions outside the old 0-1 frame; v1 lost them but has more matches
     M2, M1 = int(new.get("M") or 0), int(old.get("M") or 0)
     if M1 < MIN_MATCHES and M2 < MIN_MATCHES:

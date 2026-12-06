@@ -784,6 +784,8 @@ def _container_sites(w, kinds):
 
 
 def _sites(w, frac=None, nms=1, smooth=0, kinds=CHEST_KINDS):
+    if _br(w) == "BR3" and (w.get("meta") or {}).get("game_type") == "br":
+        return [], 0      # season 44 island: no chest positions we trust (BR chests spawn at random), so none are drawn
     got, M = _sites_turned(w, frac, nms, smooth, kinds)
     v = _vwin(w)
     if v != (0.0, 0.0, 1.0):

@@ -28,6 +28,8 @@ SMALL = 128                 # per-tile size of the island-wide helper pictures
 G = SMALL * COUNT           # 4096: one helper pixel is about 49 world units
 UNITS = WORLD / G
 SHALLOW = np.array([105, 214, 218], np.float32)   # lighter water right at the shore
+SMOOTH = float(os.environ.get("SMOOTH", 5))      # blur of bare ground, in pixels
+GRAIN = float(os.environ.get("GRAIN", .10))      # strength of the fine ground variation
 FADE_FROM, FADE_TO = 1400, 3600                   # world units from land where the water tiles fade out
 
 raw, data = sys.argv[1], sys.argv[2]
@@ -103,6 +105,37 @@ inland = cv2.resize(cv2.GaussianBlur(cv2.dilate(wet, np.ones((3, 3), np.uint8)),
 inland = smooth(inland, .38, .62) * smooth(from_sea, 250, 600)
 
 
+def noise(X, Y, cell, seed):
+    """Smooth random field over absolute pixel positions (so neighbouring tiles agree), values in -1..1."""
+    x, y = X / cell, Y / cell
+    i, j = np.floor(x).astype(np.int64), np.floor(y).astype(np.int64)
+    u, v = x - i, y - j
+    u, v = u * u * (3 - 2 * u), v * v * (3 - 2 * v)
+
+    def h(a, b):
+        n = (a * 374761393 + b * 668265263 + seed * 1442695041) & 0xFFFFFFFF
+        n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF
+        return ((n ^ (n >> 16)) & 0xFFFF) / 32767.5 - 1
+    return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v
+
+
+def enhance(ground, thing, dry, ix, iy):
+    """Bare ground (no object on it) comes from the game map's small picture, which turns into big soft blocks when it is
+    enlarged. Smooth those away (only between bare pixels, so objects and their shadows keep their edges) and add fine
+    grass-scale variation, so open ground reads like terrain instead of a smear."""
+    bare = ((thing < .02) & (dry > .9)).astype(np.float32)
+    w = cv2.GaussianBlur(bare, (0, 0), SMOOTH)
+    soft = cv2.GaussianBlur(ground * bare[..., None], (0, 0), SMOOTH) / np.maximum(w, 1e-4)[..., None]
+    mix = (bare * np.clip(w * 1.6, 0, 1))[..., None]
+    ground = ground * (1 - mix) + soft * mix
+    yy, xx = np.mgrid[0:N, 0:N]
+    X, Y = xx + ix * N, yy + iy * N
+    n = .25 * noise(X, Y, 9, 2) + .4 * noise(X, Y, 23, 3) + .45 * noise(X, Y, 70, 4)
+    tone = (1 + GRAIN * n)[..., None]
+    tint = noise(X, Y, 37, 5)[..., None] * np.float32([-5, 6, -4]) * mix
+    return np.clip(ground * (1 + (tone - 1) * mix) + tint, 0, 255)
+
+
 def crop(field, ix, iy):
     """The part of an island-wide picture under one tile, enlarged without seams between neighbours."""
     s = SMALL / N
@@ -120,6 +153,7 @@ for iy in range(COUNT):
         else:
             a = np.zeros((N, N, 5), np.float32)
         ground, dry, thing = a[..., :3], a[..., 3] / 255, a[..., 4] / 255
+        if (ix, iy) in tiles: ground = enhance(ground, thing, dry, ix, iy)
         # ground below the water line is drawn as water at once: the wet sand there made a dark line along every beach
         sea = smooth(1 - dry, 0, .35) * crop(known, ix, iy)
         river = crop(inland, ix, iy) * dry

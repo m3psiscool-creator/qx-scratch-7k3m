@@ -37,7 +37,8 @@
   }
 
   // One flight in a straight line from `from` (at bus height) to `to`: dive at `fall` until you are `openAt` above the
-  // surface, deploy, then glide down. openAt can never be lower than autoOpen: below that the game opens the glider for you.
+  // surface, open the glider, then glide down. The deploy point (mark.deploy) is where you are autoOpen above the surface:
+  // the plan assumes you get yourself there on the best line, and with an early open you pass it gliding. openAt can never be lower than autoOpen: below that the game opens the glider for you.
   // Returns null if it comes down short of the target.
   function fly(surface, from, to, fall, openAt, wantPath) {
     const dx = to.x - from.x, dy = to.y - from.y, D = Math.hypot(dx, dy), ux = D ? dx / D : 0, uy = D ? dy / D : 0;
@@ -54,7 +55,10 @@
         if (path) path.push({ t, s, z, phase, ground: z - h });
         return { time: t, D, mark, path };
       }
-      if (phase === 'dive' && h <= open) { phase = 'opening'; since = 0; brakeFrom = vz; note('deploy', h); }
+      // the deploy point: where the game would open the glider by itself (autoOpen above the surface), whether or not the
+      // player already opened it higher up. 'early' is where the player opens it by hand, only when the target needs that.
+      if (h <= M.autoOpen) note('deploy', h);
+      if (phase === 'dive' && h <= open) { phase = 'opening'; since = 0; brakeFrom = vz; if (open > M.autoOpen) note('early', h); }
       else if (phase === 'opening' && since >= M.autoOpenSecs) { phase = 'glide'; since = 0; }
 
       let max = M.run;

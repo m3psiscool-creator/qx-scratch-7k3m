@@ -3,8 +3,8 @@
   const $ = (id) => document.getElementById(id);
   const MAX_ZOOM = 24;
   const MAX_AGE_DAYS = 30;   // data older than this is not trusted even if the version still matches
-  const COLORS = { dive: '#a78bfa', opening: '#38bdf8', glide: '#38bdf8' };
-  const PHASES = { dive: 'Skydive', opening: 'Glider opening', glide: 'Gliding' };
+  const COLORS = { dive: '#a78bfa', opening: '#38bdf8', glide: '#38bdf8', cut: '#f59e0b', second: '#38bdf8' };
+  const PHASES = { dive: 'Skydive', opening: 'Glider opening', glide: 'Gliding', cut: 'Cut: falling', second: 'Second deploy' };
   const BUS = '#2f8cff';
   let meta, surface, base, hd, pois = [];
   let gameMap = null;      // the in-game map picture, loaded the first time it is asked for
@@ -250,6 +250,7 @@
       line(prev, f.to, COLORS.glide, 4);
       dot(f.from, '#fff', 7, `Jump: compass ${heading(f.from, f.to)}°`, -16);
       if (f.mark.early) dot(f.mark.early, '#fff', 5, scrub === null ? 'Open glider' : '', -14);
+      if (f.mark.cut) dot(f.mark.cut, COLORS.cut, 5, scrub === null ? 'Cut' : '', 14);
       if (f.mark.deploy) dot(f.mark.deploy, COLORS.glide, 7, scrub === null ? 'Deploy point' : '', 14);
     }
     if (target) { const q = toScreen(target); ctx.beginPath(); ctx.arc(q.x, q.y, 11, 0, 7); ctx.lineWidth = 4; ctx.strokeStyle = '#0c0b14'; ctx.stroke(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke(); dot(target, '#ef4444', 4); }
@@ -308,8 +309,9 @@
     steps.push(['from', '#fff', 'Jump', `Start counting when the bus reaches <b>Bus in</b>, the moment you are first able to jump. Jump ${f.busTime < 0.5 ? '<b>right away</b>' : `after <b>${secs(f.busTime)}</b>`}, turn until your compass reads <b>${h}°</b> and keep that heading. ${dive}: ${how.charAt(0).toLowerCase()}${how.slice(1)}`]);
     if (k.early) steps.push(['early', '#fff', 'Open the glider early', `This target is too far to reach by diving to the deploy point, so press your glider button when you are <b>${m(k.early.above)}</b> above the ground, ${away(k.early)}, and glide toward your marker.`]);
     if (k.deploy) steps.push(['deploy', COLORS.glide, 'Deploy point', k.early
-      ? `You pass the deploy point, <b>${m(k.deploy.above)}</b> above the ground and ${away(k.deploy)}, with the glider already out. Stay on the heading and land on your marker.`
-      : `This is where the game opens the glider by itself, <b>${m(k.deploy.above)}</b> above the ground and ${away(k.deploy)}. Dive straight to it and press nothing: get yourself to this point and the auto deploy does the rest. Then steer onto your marker.`]);
+      ? `You pass the deploy point, <b>${m(k.deploy.above)}</b> above the ground and ${away(k.deploy)}, with the glider already out. Then cut it, as in the next step.`
+      : `This is where the game opens the glider by itself, <b>${m(k.deploy.above)}</b> above the ground and ${away(k.deploy)}. Get yourself to this point diving and press nothing: the game forces the glider out here.`]);
+    if (k.cut) steps.push(['cut', COLORS.cut, 'Cut the glider', `Let the glider open fully, then cut it as soon as you can (about 1.5 seconds after it is out): press the glider button when you are <b>${m(k.cut.above)}</b> above the ground, ${away(k.cut)}. Keep your heading and fall; the game forces the glider out again about 15 m above the ground and you land on your marker.`]);
     return `<h2>How to fly this drop</h2><p class="sum">You touch down about <b>${f.total.toFixed(1)} s</b> after <b>Bus in</b>, ${m(f.D)} from where you jump. Click a step to see it on the map.</p>${list(steps)}`;
   }
   function render() {

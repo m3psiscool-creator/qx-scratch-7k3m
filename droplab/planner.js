@@ -1,6 +1,6 @@
 // Droplab's flight model and solver. Pure functions: the page and the tests use the same code.
 // Units: world units (1 = 1 cm) and seconds. Every number below was measured on real drops in tournament replays
-// of this season (Release 43.10 / 43.11).
+// of this season (Release 43.10 / 43.11); the cut and second deploy were measured on 107 drops in 44.00 replays.
 (function (root) {
   const M = {
     busZ: 80000,          // height you leave the bus at
@@ -13,6 +13,10 @@
     autoOpenSecs: 0.9,    // ...and how long until it is fully open
     glideFall: 500,
     maxDeploy: 20000,     // the deploy point may never be further than this from the target: further out you are shot down
+    cutAfter: 1.5,        // fastest you can cut the glider again after it has opened (replays: never faster than about 1.5 s)
+    cutFall: 4000,        // fall speed after cutting: it builds up at `accel` and stops here
+    redeploy: 1500,       // the game forces the glider out a second time this far above the ground...
+    redeploySecs: 0.6,    // ...and it takes this long to slow you down to the glide fall speed
     full: 4400,           // steepest dive that still moves forward at full speed
   };
   const DT = 0.05, REACH = 150;   // within 1.5 m counts as on target
@@ -37,9 +41,18 @@
     };
   }
 
-  // One flight in a straight line from `from` (at bus height) to `to`: dive at `fall` until you are `openAt` above the
-  // surface, open the glider, then glide down. The deploy point (mark.deploy) is where you are autoOpen above the surface:
-  // the plan assumes you get yourself there on the best line, and with an early open you pass it gliding. openAt can never be lower than autoOpen: below that the game opens the glider for you.
+  // seconds from cutting the glider at `h` above the ground to touching down: fall faster and faster up to cutFall, then the
+  // second forced deploy brakes the last stretch
+  function cutTime(h) {
+    const d = Math.max(0, h - M.redeploy), ta = (M.cutFall - M.glideFall) / M.accel, da = (M.cutFall + M.glideFall) / 2 * ta;
+    const t = d <= da ? (-M.glideFall + Math.sqrt(M.glideFall * M.glideFall + 2 * M.accel * d)) / M.accel : ta + (d - da) / M.cutFall;
+    return t + M.redeploySecs;
+  }
+
+  // One flight in a straight line from `from` (at bus height) to `to`. You dive at `fall`; when you are autoOpen above the
+  // surface the game forces the glider out (the deploy point, mark.deploy). You glide, then cut the glider as soon as that
+  // still lands you on the target (never sooner than cutAfter), fall fast, and the game forces the glider out again just
+  // above the ground. openAt above autoOpen means opening it by hand higher up (mark.early), for targets too far to dive to.
   // Returns null if it comes down short of the target.
   function fly(surface, from, to, fall, openAt, wantPath) {
     const dx = to.x - from.x, dy = to.y - from.y, D = Math.hypot(dx, dy), ux = D ? dx / D : 0, uy = D ? dy / D : 0;
@@ -57,15 +70,19 @@
         if (path) path.push({ t, s, z, phase, ground: z - h });
         return { time: t, D, mark, path };
       }
-      // the deploy point: where the game would open the glider by itself (autoOpen above the surface), whether or not the
-      // player already opened it higher up. 'early' is where the player opens it by hand, only when the target needs that.
+      // the deploy point: where the game forces the glider out (autoOpen above the surface), whether or not the player
+      // already opened it higher up
       if (h <= M.autoOpen) note('deploy', h);
       if (phase === 'dive' && h <= open) { phase = 'opening'; since = 0; brakeFrom = vz; if (open > M.autoOpen) note('early', h); }
       else if (phase === 'opening' && since >= M.autoOpenSecs) { phase = 'glide'; since = 0; }
+      else if (phase === 'glide' && h <= M.autoOpen && since >= M.cutAfter && D - s <= M.run * cutTime(h)) { phase = 'cut'; since = 0; note('cut', h); }
+      if (phase === 'cut' && h <= M.redeploy) { phase = 'second'; since = 0; brakeFrom = vz; note('redeploy', h); }
 
       let max = M.run;
       if (phase === 'dive') { vz = Math.min(fall, vz + M.accel * DT); max = run; }
       else if (phase === 'opening') vz = brakeFrom + (M.glideFall - brakeFrom) * Math.min(1, since / M.autoOpenSecs);
+      else if (phase === 'cut') vz = Math.min(M.cutFall, Math.max(vz, M.glideFall) + M.accel * DT);
+      else if (phase === 'second') vz = brakeFrom + (M.glideFall - brakeFrom) * Math.min(1, since / M.redeploySecs);
       else vz = M.glideFall;
       vh = Math.min(max, vh + M.accel * DT);
       s = Math.min(D, s + vh * DT);

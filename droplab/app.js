@@ -63,6 +63,14 @@
   const frac = (p) => ({ x: (p.x - meta.view.x0) / meta.view.size, y: (p.y - meta.view.y0) / meta.view.size });
   const toScreen = (p) => { const f = frac(p); return { x: (f.x - view.x) * K(), y: (f.y - view.y) * K() }; };
   const toWorld = (sx, sy) => ({ x: meta.view.x0 + (sx / K() + view.x) * meta.view.size, y: meta.view.y0 + (sy / K() + view.y) * meta.view.size });
+  // the bus keeps going in the direction you pointed: from a through p out to the edge of the map
+  function extend(a, p) {
+    const dx = p.x - a.x, dy = p.y - a.y, L = Math.hypot(dx, dy);
+    if (!L) return p;
+    const x1 = meta.view.x0 + meta.view.size, y1 = meta.view.y0 + meta.view.size;
+    const t = Math.min(dx > 0 ? (x1 - a.x) / dx : dx < 0 ? (meta.view.x0 - a.x) / dx : Infinity, dy > 0 ? (y1 - a.y) / dy : dy < 0 ? (meta.view.y0 - a.y) / dy : Infinity);
+    return { x: a.x + dx * Math.max(1, t), y: a.y + dy * Math.max(1, t) };
+  }
   const inMap = (p) => { const f = frac(p); return f.x >= 0 && f.y >= 0 && f.x <= 1 && f.y <= 1; };
   function clampView() {   // the middle of the visible area always stays on the map
     const a = free(), k = K(), cx = Math.max(0, Math.min(1, view.x + a.w / 2 / k)), cy = Math.max(0, Math.min(1, view.y + a.h / 2 / k));
@@ -209,7 +217,7 @@
       if (L > 4) {
         const far = { x: hover.x + dx / L * (W + H), y: hover.y + dy / L * (W + H) };
         stroke(hover, far, 'rgba(47,140,255,.75)', 4, [2, 12]);
-        busLine(p, hover);
+        busLine(p, toScreen(extend(bus[0], toWorld(hover.x, hover.y))));
         pill(hover.x + 16, hover.y + 18, `Bus heading ${heading(bus[0], toWorld(hover.x, hover.y))}° · click to set`, BUS);
       }
     }
@@ -268,7 +276,7 @@
     return '<h2>How to use Droplab</h2>' + list([
       [null, '#ef4444', 'Pick your landing spot', 'Click the exact place on the map where you want to land.'],
       [null, BUS, 'Mark where the bus starts', 'Open the map in your match. Click the first point on the bus route where you are able to jump.'],
-      [null, BUS, 'Mark where the bus ends', 'Click the end of the route. Your plan appears here.'],
+      [null, BUS, 'Point along the bus route', 'Click a little way along the route, even just 50 m past the first point. The bus line extends itself across the map and your plan appears here.'],
       [null, '#a78bfa', 'Fine-tune', 'Drag the target or either end of the bus line to adjust. Scroll or pinch to zoom, drag the map to move it. Redraw bus keeps your target; Start over clears everything.'],
     ]);
   }
@@ -298,7 +306,7 @@
     $('redo').hidden = !bus.length; $('clear').hidden = !target;
     $('hint').textContent = !target ? '1 of 3: click where you want to land.'
       : bus.length === 0 ? '2 of 3: click where the bus route starts (the first place you can jump).'
-        : bus.length === 1 ? '3 of 3: follow the blue line and click where the route ends. Esc cancels.'
+        : bus.length === 1 ? '3 of 3: click a little way along the bus route (50 m is enough) and it extends to the edge of the map. Esc cancels.'
           : 'Drag the target or either end of the bus line to adjust.';
   }
   function solve() {
@@ -315,8 +323,8 @@
     const p = toWorld(sx, sy);
     if (!inMap(p)) return;
     if (target && bus.length < 2) {
-      if (bus.length === 1 && Math.hypot(p.x - bus[0].x, p.y - bus[0].y) < 5000) return;
-      bus.push(p);
+      if (bus.length === 1 && Math.hypot(p.x - bus[0].x, p.y - bus[0].y) < 3000) return;
+      bus.push(bus.length === 1 ? extend(bus[0], p) : p);
     } else target = p;
     solve();
   }

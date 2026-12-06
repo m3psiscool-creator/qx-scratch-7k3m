@@ -19,8 +19,9 @@ import sys
 import numpy as np
 from PIL import Image, ImageFilter
 
-CAMERA = {"width": 299926.0, "x": 8500.0, "y": 508.0}   # Delilah_Terrain_FrontEndCameraData
-VIEW = {"x0": -84500.0, "y0": -72500.0, "size": 200000.0}   # world square shown on the page
+MAP = "Vega"   # season 44; season 43 was "Delilah" with VIEW x0 -84500, y0 -72500, size 200000
+CAMERA = {"width": 299926.0, "x": 8500.0, "y": 508.0}   # Vega_Terrain_FrontEndCameraData (same numbers as Delilah)
+VIEW = {"x0": -135000.0, "y0": -130000.0, "size": 245000.0}   # world square shown on the page: the whole island (heights x -130k..130k, landings x -102k..89k, y -111k..91k, and some of the west coast beyond)
 ISLAND_MAX_Y = 125000.0   # beyond this is the waiting island, not the map
 STEP = 256.0   # surface grid spacing, world units (cm)
 SEA = 0.0
@@ -116,7 +117,7 @@ box = (px(VIEW["x0"], CAMERA["x"]), px(VIEW["y0"], CAMERA["y"]),
 big = full.transform((2732, 2732), Image.EXTENT, box, Image.BICUBIC).filter(ImageFilter.UnsharpMask(radius=2, percent=60, threshold=2))
 big.save(os.path.join(out, "map.jpg"), quality=90, subsampling=0)
 
-meta = {"map": "Delilah", "builds": ["43.10", "43.11"] if build == "43.11" else [build], "terrain_build": build,
+meta = {"map": MAP, "builds": ["43.10", "43.11"] if build == "43.11" else [build], "terrain_build": build,
         "measured": datetime.date.today().isoformat(), "view": VIEW, "grid": {"n": nx, "step": STEP, "unit": 10},
         "matches": matches}
 json.dump(meta, open(os.path.join(out, "meta.json"), "w"), indent=1)

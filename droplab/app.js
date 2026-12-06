@@ -3,8 +3,8 @@
   const $ = (id) => document.getElementById(id);
   const MAX_ZOOM = 24;
   const MAX_AGE_DAYS = 30;   // data older than this is not trusted even if the version still matches
-  const COLORS = { dive: '#a78bfa', opening: '#38bdf8', glide: '#38bdf8', cut: '#f59e0b', reopening: '#34d399', final: '#34d399' };
-  const PHASES = { dive: 'Skydive', opening: 'Glider opening', glide: 'Gliding', cut: 'Cut', reopening: 'Glider reopening', final: 'Final glide' };
+  const COLORS = { dive: '#a78bfa', opening: '#38bdf8', glide: '#38bdf8' };
+  const PHASES = { dive: 'Skydive', opening: 'Glider opening', glide: 'Gliding' };
   const BUS = '#2f8cff';
   let meta, surface, base, hd;
   let gameMap = null;      // the in-game map picture, loaded the first time it is asked for
@@ -16,7 +16,7 @@
   const view = { x: 0, y: 0, z: 1 };   // map fraction at the top-left corner of the screen, and zoom
 
   function closed(reason) {
-    $('app').hidden = true; $('closed').hidden = false; $('why').textContent = reason; $('status').textContent = 'Closed';
+    $('app').hidden = true; $('closed').hidden = false; $('why').textContent = reason; $('closed-title').textContent = meta && meta.closed ? 'Closed while updating' : 'Droplab is closed'; $('status').textContent = meta && meta.closed ? 'Closed while updating' : 'Closed';
   }
   const load = async (src) => { const i = new Image(); i.src = src; await i.decode(); return i; };
 
@@ -25,10 +25,17 @@
     let live;
     try {
       meta = await (await fetch('data/meta.json', { cache: 'no-store' })).json();
+      if (meta.closed) return closed(meta.closed);   // switched off by hand, for example while the map is rebuilt for a new season
       const r = await fetch('https://fortnite-api.com/v2/aes', { cache: 'no-store', signal: AbortSignal.timeout(15000) });
       live = /Release-(\d+\.\d+)/.exec((await r.json()).data.build)[1];
     } catch (e) { return closed('The live game version could not be checked. Try again in a few minutes.'); }
-    if (!meta.builds.includes(live)) return closed(`Fortnite is on version ${live}. The map data here was measured on ${meta.builds.join(' and ')}.`);
+    // fortnite-api.com can lag behind a new season for a day or two: a version OLDER than the measured data cannot be the live
+    // game (the data came from the installed game), so it is accepted; a NEWER or unknown version closes the page
+    const num = (v) => { const [a, b] = v.split('.').map(Number); return a * 1000 + b; };
+    if (!meta.builds.includes(live)) {
+      if (num(live) < Math.min(...meta.builds.map(num))) live = meta.builds[meta.builds.length - 1];
+      else return closed(`Fortnite is on version ${live}. The map data here was measured on ${meta.builds.join(' and ')}.`);
+    }
     const age = (Date.now() - Date.parse(meta.measured)) / 864e5;
     if (!(age <= MAX_AGE_DAYS)) return closed(`The map data was measured on ${meta.measured} and has not been re-checked since.`);
     try {
@@ -211,10 +218,9 @@
       line(f.from, f.to, 'rgba(12,11,20,.8)', 8);   // one dark edge under all the coloured pieces
       let prev = f.from;
       for (let i = 0; i < f.path.length; i += 2) { const p = along(f, f.path[i].s); line(prev, p, COLORS[f.path[i].phase], 4); prev = p; }
-      line(prev, f.to, COLORS.final, 4);
+      line(prev, f.to, COLORS.glide, 4);
       dot(f.from, '#fff', 7, `Jump: compass ${heading(f.from, f.to)}°`, -16);
-      if (f.mark.deploy) dot(f.mark.deploy, COLORS.glide, 7, scrub === null ? 'Deploy' : '', 14);
-      if (f.mark.cut) { const a = toScreen(f.mark.cut), b = toScreen(f.mark.deploy || f.mark.cut); dot(f.mark.cut, COLORS.cut, 7, scrub !== null || Math.hypot(a.x - b.x, a.y - b.y) < 34 ? '' : 'Cut', -14); }
+      if (f.mark.deploy) dot(f.mark.deploy, COLORS.glide, 7, scrub === null ? (f.manual ? 'Deploy' : 'Auto deploy') : '', 14);
     }
     if (target) { const q = toScreen(target); ctx.beginPath(); ctx.arc(q.x, q.y, 11, 0, 7); ctx.lineWidth = 4; ctx.strokeStyle = '#0c0b14'; ctx.stroke(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke(); dot(target, '#ef4444', 4); }
     if (f) compass(heading(f.from, f.to));
@@ -269,22 +275,13 @@
     const h = heading(f.from, f.to), k = f.mark, [dive, how] = diveWords(f), steps = [];
     const away = (p) => `about <b>${m(p.left)}</b> from the target`;
     steps.push([null, '#a78bfa', 'Before the match starts', `Put a map marker on your landing spot. Your compass heading for this drop is <b class="hdg">${h}° (${facing(h)})</b>.`]);
-    steps.push(['from', '#fff', 'Jump', `Start counting when the bus reaches <b>Bus in</b>, the moment you are first able to jump. Jump ${f.busTime < 0.5 ? '<b>right away</b>' : `after <b>${secs(f.busTime)}</b>`}.`]);
-    steps.push([null, '#ef4444', `Turn to ${h}°`, `Turn until your compass reads <b>${h}°</b>, matching the red arrow at the top of this map. Keep that heading all the way down.`]);
-    steps.push([null, COLORS.dive, dive, how]);
+    steps.push(['from', '#fff', 'Jump', `Start counting when the bus reaches <b>Bus in</b>, the moment you are first able to jump. Jump ${f.busTime < 0.5 ? '<b>right away</b>' : `after <b>${secs(f.busTime)}</b>`}, turn until your compass reads <b>${h}°</b> and keep that heading. ${dive}: ${how.charAt(0).toLowerCase()}${how.slice(1)}`]);
     if (k.deploy) {
-      const own = f.openAt && f.openAt > Droplab.M.autoOpen;
-      steps.push(['deploy', COLORS.glide, own ? 'Open your glider' : 'Let the glider open',
-        own ? `Press your glider button when you are about <b>${m(k.deploy.above)}</b> above the ground, ${away(k.deploy)}. Do not wait for it to open by itself.`
-          : `Press nothing. It pulls out by itself about <b>${m(k.deploy.above)}</b> above the ground, ${away(k.deploy)}.`]);
+      steps.push(['deploy', COLORS.glide, f.manual ? 'Deploy early' : 'Let it auto deploy',
+        f.manual ? `This target is too far to reach if the glider only opens by itself, so deploy yourself <b>before</b> the mark: press your glider button when you are <b>${m(k.deploy.above)}</b> above the ground, ${away(k.deploy)}. Do not wait for the auto deploy.`
+          : `Press nothing and keep diving. The game forces the glider open about <b>${m(k.deploy.above)}</b> above the ground, ${away(k.deploy)}. Then steer onto your marker.`]);
     }
-    if (k.cut) {
-      const wait = k.cut.t - k.open.t;
-      steps.push(['cut', COLORS.cut, 'Cut the glider', `${wait < 0.2 ? 'As soon as it is fully open' : `Glide for <b>${secs(wait)}</b> after it is fully open, then`}${wait < 0.2 ? ',' : ''} press your glider button again to close it. That is about <b>${m(k.cut.above)}</b> above the ground, ${away(k.cut)}.`]);
-    }
-    if (k.redeploy) steps.push(['redeploy', COLORS.final, 'Land', `Keep holding your heading. The glider reopens by itself about <b>${m(k.redeploy.above)}</b> above the ground. Steer onto your marker.`]);
-    else steps.push([null, COLORS.final, 'Land', 'Keep holding your heading and steer onto your marker.']);
-    return `<h2>How to fly this drop</h2><p class="sum">You touch down about <b>${f.total.toFixed(1)} s</b> after <b>Bus in</b>, ${m(f.D)} from where you jump. Click a coloured step to see it on the map.</p>${list(steps)}`;
+    return `<h2>How to fly this drop</h2><p class="sum">You touch down about <b>${f.total.toFixed(1)} s</b> after <b>Bus in</b>, ${m(f.D)} from where you jump. Click a step to see it on the map.</p>${list(steps)}`;
   }
   function render() {
     const f = flights[0];
@@ -306,7 +303,10 @@
   }
   function solve() {
     flights = []; scrub = null;
-    if (target && bus.length === 2) { const f = Droplab.withBus(surface, bus[0], bus[1], target); if (f) flights = [f]; }
+    if (target && bus.length === 2) {
+      const f = Droplab.withBus(surface, bus[0], bus[1], target, { manual: true });
+      if (f) flights = [f];
+    }
     hint(); render();
   }
 

@@ -25,12 +25,12 @@ class QuietTest(unittest.TestCase):
 
     def test_skin_cups_always(self):
         n = 100000
-        w = W("NAC", n - 100, n + 5000, goal=False); w["family"] = "SKINCUP"
+        w = W("NAE", n - 100, n + 5000, goal=False); w["family"] = "SKINCUP"
         self.assertTrue(self.act([w], n)[0])
 
     def test_next_start_and_gate(self):
         n = 100000
-        a, nxt = self.act([W("NAC", n + 4000, n + 9000), W("EU", n + 2000, n + 6000)], n)
+        a, nxt = self.act([W("NAE", n + 4000, n + 9000), W("EU", n + 2000, n + 6000)], n)
         self.assertFalse(a); self.assertEqual(nxt, n + 2000)
         collector._IDLE_UNTIL = time.time() + 600
         self.assertFalse(collector.should_run())

@@ -94,7 +94,7 @@ function landing() {
   app.innerHTML = `<div class="lp">
   <section class="lp-hero">
     <div>
-      <div class="lp-eye">FNCS · Cash Cups · Skin Cups · NAC &amp; EU</div>
+      <div class="lp-eye">FNCS · Cash Cups · Skin Cups · Arenas · NAE &amp; EU</div>
       <h1>Know the cutoff <em>before it happens</em></h1>
       <p class="lp-lead">Live leaderboards, predicted final cutoffs and a game plan for every tournament. See where teams landed, how they rotated, and what it took to qualify.</p>
       <div class="gslot"></div>

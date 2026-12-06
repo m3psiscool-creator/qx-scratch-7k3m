@@ -8,14 +8,14 @@ import time
 from fastapi import FastAPI, Header, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from fngameanalyzer import alerts, art, auth, billing, signin, collector, config, discordid, droplab, drops, insights, me, paywall, referral, service, storage, strategy, tracks
+from fngameanalyzer import alerts, art, auth, billing, signin, collector, config, discordid, droplab, drops, insights, livegames, me, paywall, referral, service, storage, strategy, tracks
 
 app = FastAPI()
 
 
 # How long Vercel's cache may reuse an answer (seconds). Identical requests inside this window cost
 # the database nothing, whoever asks and however often a page refreshes.
-CACHE_TTL = {"/api/predict": 120, "/api/bubble": 120, "/api/home": 20, "/api/live": 15, "/api/windows": 60,
+CACHE_TTL = {"/api/predict": 120, "/api/bubble": 120, "/api/home": 20, "/api/live": 15, "/api/games": 15, "/api/windows": 60,
              "/api/window": 60, "/api/board": 30, "/api/series": 30, "/api/thresholds": 30,
              "/api/archive": 300, "/api/classes": 300, "/api/class": 300, "/api/fncs": 120,
              "/api/players": 300, "/api/player": 300,
@@ -933,6 +933,28 @@ def live(window: str):
         return service.live_view(window)
     except Exception as e:
         return _err(e)
+
+
+@app.get("/api/games")
+def api_games(window: str):
+    """The games being played right now in this window and who is in them (only when 25 or fewer are live)."""
+    return _api(livegames.games, window)
+
+
+@app.get("/api/admin/live_raw")
+def admin_live_raw(window: str, x_admin_key: str = Header(default="")):
+    """Owner only: what Epic's liveSessions field looks like for this window right now (to check the Games tab's reading of it)."""
+    if not _is_admin(x_admin_key):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    def run():
+        w = storage.get_window(window)
+        if not w:
+            raise ValueError("Unknown window")
+        from fngameanalyzer.epic_api import Epic
+        d = Epic(auth.Session()).page(w["event_id"], window, 0)
+        raw = d.get("liveSessions")
+        return {"raw": raw, "parsed": {k: sorted(v) for k, v in livegames.parse_sessions(raw).items()}, "entry_keys": sorted((d.get("entries") or [{}])[0].keys())}
+    return _api(run)
 
 
 @app.post("/api/login_device")

@@ -21,7 +21,7 @@ _IDLE_UNTIL = 0.0       # in process memory: a cold start simply checks once
 
 
 # collected even without reward data: skin cups, and evaluation cups (their round 2 pays nothing and advances nobody)
-ALWAYS = ("SKINCUP", "WORKSHOP")
+ALWAYS = ("SKINCUP", "WORKSHOP", "ARENAS")
 BACKFILL_SCAN = 30     # ended windows looked at per pass, so ones that are never collected cannot block the queue
 
 
@@ -141,7 +141,7 @@ def _build_cumulative(group):
     if not totals:
         return False
     board = sorted(totals.items(), key=lambda x: (-x[1]["points"], x[0]))
-    region_suffix = re.search(r"_(NAC|NAW|EU|BR|ASIA|ME|OCE)$", stem, re.I)
+    region_suffix = re.search(r"_(NAC|NAE|NAW|EU|BR|ASIA|ME|OCE)$", stem, re.I)
     if region_suffix:
         stem = stem[:region_suffix.start()]
     cumulative_id = f"{stem}Cumulative_{first['region']}"

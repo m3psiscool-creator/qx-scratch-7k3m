@@ -56,3 +56,4 @@ button:hover { border-color:var(--violet); }
   .zoom { left:auto; right:8px; bottom:auto; top:96px; }
   #panel { left:0; right:0; top:auto; bottom:0; width:auto; max-height:44%; border-radius:14px 14px 0 0; }
 }
+

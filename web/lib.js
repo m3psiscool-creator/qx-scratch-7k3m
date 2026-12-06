@@ -239,7 +239,7 @@ function drawChest(x, cx, cy, s, ring, kind) {
 const ART = { items: null, imgs: [], cache: new Map(), ready: null };
 const _an = s => String(s || "").toLowerCase().replace(/arenas/g, "arena").replace(/solos/g, "solo").replace(/[^a-z0-9]/g, "");
 const ART_ALIAS = { perfeval: "performanceevaluation" };   // Epic's short key -> the words our event ids use
-const ART_FAM = { CASHCUP: "cashcup", VICTORYCUP: "victory", FNCS: "fncs", WORKSHOP: "performance", SKINCUP: "cup", TESTCUP: "test" };
+const ART_FAM = { CASHCUP: "cashcup", VICTORYCUP: "victory", FNCS: "fncs", WORKSHOP: "performance", SKINCUP: "cup", TESTCUP: "test", ARENAS: "arena" };
 function loadArt() {
   return ART.ready || (ART.ready = fetch("/api/art").then(r => r.json()).then(d => {
     ART.imgs = d.imgs || [];
@@ -251,7 +251,7 @@ function artFor(w) {
   if (!ART.items || !ART.items.length) return null;
   const ck = (w.window_id || "") + "|" + (w.family || "");
   if (ART.cache.has(ck)) return ART.cache.get(ck);
-  const m = /^S(\d+)_(.+?)(?:_(?:Event|Round|Heat|Final|Day|Qual|Last|Semi|Group|Playin|Lcq|Opens|Stage|Cumulative|Fast)\w*)?_(NAC|NAW|EU|BR|ASIA|ME|OCE)$/.exec((w.window_id || "").replace(/(All)(NAC|NAW|EU|BR|ASIA|ME|OCE)$/, "$1_$2"));
+  const m = /^S(\d+)_(.+?)(?:_(?:Event|Round|Heat|Final|Day|Qual|Last|Semi|Group|Playin|Lcq|Opens|Stage|Cumulative|Fast)\w*)?_(NAC|NAE|NAW|EU|BR|ASIA|ME|OCE)$/.exec((w.window_id || "").replace(/(All)(NAC|NAE|NAW|EU|BR|ASIA|ME|OCE)$/, "$1_$2"));
   let best = null;
   if (m) {
     const season = +m[1], raw = m[2], full = _an(raw), zb = /zb/i.test(raw), mob = /mobile/i.test(raw);

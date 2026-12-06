@@ -59,7 +59,7 @@ def _item(p):
         if INTERNAL_TOKEN.search(v):
             return None
         name = re.sub(r"^S\d+_", "", v)
-        name = re.sub(r"_(NAC|NAW|EU|BR|ASIA|ME|OCE)$", "", name)
+        name = re.sub(r"_(NAC|NAE|NAW|EU|BR|ASIA|ME|OCE)$", "", name)
         return {"type": "advance", "label": "Advance: " + _words(name)}
     return {"type": "other", "label": f"{t}: {v}"}
 

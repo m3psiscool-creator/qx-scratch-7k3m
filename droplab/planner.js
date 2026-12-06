@@ -12,9 +12,6 @@
     autoOpen: 10500,      // height above the surface where the glider starts to pull out by itself
     autoOpenSecs: 0.9,    // ...and how long until it is fully open
     glideFall: 500,
-    cutFall: 4000,        // fastest fall after cutting the glider
-    reOpen: 2200,         // after a cut the glider forces itself open again here
-    reOpenSecs: 0.8,
     full: 4400,           // steepest dive that still moves forward at full speed
   };
   const DT = 0.05, REACH = 150;   // within 1.5 m counts as on target
@@ -39,12 +36,12 @@
     };
   }
 
-  // One flight in a straight line from `from` (at bus height) to `to`: dive at `fall`, glide for `glide` seconds after the
-  // glider opens, cut, and let it reopen near the ground. Returns null if it comes down short of the target.
-  // openAt: height above the surface where you open the glider yourself (leave out to let it open by itself).
-  function fly(surface, from, to, fall, glide, wantPath, openAt) {
+  // One flight in a straight line from `from` (at bus height) to `to`: dive at `fall` until you are `openAt` above the
+  // surface, deploy, then glide down. openAt can never be lower than autoOpen: below that the game opens the glider for you.
+  // Returns null if it comes down short of the target.
+  function fly(surface, from, to, fall, openAt, wantPath) {
     const dx = to.x - from.x, dy = to.y - from.y, D = Math.hypot(dx, dy), ux = D ? dx / D : 0, uy = D ? dy / D : 0;
-    const run = runFor(fall);
+    const run = runFor(fall), open = Math.max(M.autoOpen, openAt || 0);
     let s = 0, z = M.busZ, vz = 100, vh = 0, t = 0, phase = 'dive', since = 0, brakeFrom = 0;
     const path = wantPath ? [] : null, mark = {};
     const here = () => ({ x: from.x + ux * s, y: from.y + uy * s });
@@ -57,17 +54,12 @@
         if (path) path.push({ t, s, z, phase, ground: z - h });
         return { time: t, D, mark, path };
       }
-      if (phase === 'dive' && h <= Math.max(M.autoOpen, openAt || 0)) { phase = 'opening'; since = 0; brakeFrom = vz; note('deploy', h); }
-      else if (phase === 'opening' && since >= M.autoOpenSecs) { phase = 'glide'; since = 0; note('open', h); }
-      if (phase === 'glide' && since >= glide && h > M.reOpen) { phase = 'cut'; since = 0; note('cut', h); }
-      if (phase === 'cut' && h <= M.reOpen) { phase = 'reopening'; since = 0; brakeFrom = vz; note('redeploy', h); }
-      else if (phase === 'reopening' && since >= M.reOpenSecs) { phase = 'final'; since = 0; }
+      if (phase === 'dive' && h <= open) { phase = 'opening'; since = 0; brakeFrom = vz; note('deploy', h); }
+      else if (phase === 'opening' && since >= M.autoOpenSecs) { phase = 'glide'; since = 0; }
 
       let max = M.run;
       if (phase === 'dive') { vz = Math.min(fall, vz + M.accel * DT); max = run; }
       else if (phase === 'opening') vz = brakeFrom + (M.glideFall - brakeFrom) * Math.min(1, since / M.autoOpenSecs);
-      else if (phase === 'reopening') vz = brakeFrom + (M.glideFall - brakeFrom) * Math.min(1, since / M.reOpenSecs);
-      else if (phase === 'cut') vz = Math.min(M.cutFall, vz + M.accel * DT);
       else vz = M.glideFall;
       vh = Math.min(max, vh + M.accel * DT);
       s = Math.min(D, s + vh * DT);
@@ -78,63 +70,50 @@
   }
 
   const FALLS = [6000, 5900, 5790, 5660, 5530, 5360, 5190, 4980, 4775, 4590, 4400, 4150, 3900, 3650, 3400, 3000, 2600, 2100];
-  // glide times tried: half-second steps, then every tenth of a second just below the first one that works
-  const COARSE = (() => { const g = []; for (let i = 0; i <= 48; i++) g.push(i / 2); return g; })();
+  const SCAN_FALLS = [4400, 3400, 2100];   // dives tried while looking for how high a far target needs the glider opened
 
-  const EARLY = [18000, 26000, 34000, 42000, 50000, 58000, 66000, 74000];
-
-  // Fastest way from a given jump point to the target. Among equally fast flights it keeps the one closest to a full-speed
-  // steep dive with the shortest glide, which is the easiest to repeat.
-  function bestFrom(surface, from, to) {
-    const D = Math.hypot(to.x - from.x, to.y - from.y);
-    const topFall = surface(to.x, to.y);
-    if (D > (M.busZ - topFall) * M.run / M.glideFall + M.run * 5) return null;   // further than gliding the whole way
+  // The dive that lands soonest at one deploy height. Among equally fast ones it keeps the one closest to a full-speed
+  // steep dive, which is the easiest to repeat.
+  function bestDive(surface, from, to, openAt, falls) {
     let best = null;
-    for (const fall of FALLS) {
-      for (let k = 0; k < COARSE.length; k++) {
-        let g = COARSE[k], r = fly(surface, from, to, fall, g, false);
-        if (!r) continue;
-        for (let f = Math.max(0, g - 0.9); f < g - 0.01; f += 0.1) { const q = fly(surface, from, to, fall, f, false); if (q) { g = f; r = q; break; } }
-        const score = r.time + Math.abs(fall - M.full) * 2e-5 + g * 2e-3;
-        if (!best || score < best.score) best = { score, fall, glide: g, time: r.time };
-        break;   // a longer glide with the same dive only lands later
-      }
+    for (const fall of falls) {
+      const r = fly(surface, from, to, fall, openAt, false);
+      if (!r) continue;
+      const score = r.time + Math.abs(fall - M.full) * 2e-5;
+      if (!best || score < best.score) best = { score, fall, time: r.time };
     }
-    // too far for that: open the glider early, as low as still reaches
-    for (let h = 0; !best && h < EARLY.length; h++) {
-      const openAt = EARLY[h];
-      for (let g = 0; g <= openAt / M.glideFall + 1; g += 1) {
-        let r = fly(surface, from, to, M.dive[1][0], g, false, openAt), at = g;
-        if (!r) continue;
-        for (let f = Math.max(0, g - 0.9); f < g - 0.01; f += 0.1) { const q = fly(surface, from, to, M.dive[1][0], f, false, openAt); if (q) { at = f; r = q; break; } }
-        best = { fall: M.dive[1][0], glide: at, openAt, time: r.time };
-        break;
+    return best;
+  }
+
+  // Fastest way from a jump point to the target.
+  // opts.manual false: you never touch the glider, it opens by itself when you get too low (autoOpen above the surface).
+  // opts.manual true: you may open it higher up. opts.openAt (world units above the surface) fixes that height; leave it out
+  // and the solver uses the lowest height that still reaches the target.
+  function bestFrom(surface, from, to, opts) {
+    opts = opts || {};
+    const D = Math.hypot(to.x - from.x, to.y - from.y);
+    if (D > (M.busZ - surface(to.x, to.y)) * M.run / M.glideFall + M.run * 5) return null;   // further than gliding the whole way
+    let openAt = M.autoOpen, best;
+    if (opts.manual && opts.openAt > M.autoOpen) { openAt = opts.openAt; best = bestDive(surface, from, to, openAt, FALLS); }
+    else {
+      best = bestDive(surface, from, to, openAt, FALLS);
+      if (!best && opts.manual) {   // too far for that: open the glider higher up, as low as still reaches
+        let lo = openAt, hi = 0;
+        for (let h = openAt + 2000; h <= M.busZ && !hi; h += 2000) { if (bestDive(surface, from, to, h, SCAN_FALLS)) hi = h; else lo = h; }
+        if (hi) {
+          while (hi - lo > 250) { const mid = (lo + hi) / 2; if (bestDive(surface, from, to, mid, SCAN_FALLS)) hi = mid; else lo = mid; }
+          openAt = hi; best = bestDive(surface, from, to, openAt, FALLS);
+        }
       }
     }
     if (!best) return null;
-    const r = fly(surface, from, to, best.fall, best.glide, true, best.openAt);
-    return Object.assign(r, { fall: best.fall, glide: best.glide, openAt: best.openAt || null, from, to, angle: Math.round(Math.atan2(best.fall, runFor(best.fall)) * 180 / Math.PI) });
-  }
-
-  // Target only: for each side you can come from, the flight that holds a full-speed steep dive, cuts as soon as the
-  // glider opens, and starts as far out as it can while still reaching the target.
-  function approaches(surface, to, count) {
-    const out = [];
-    for (let k = 0; k < count; k++) {
-      const a = k * 2 * Math.PI / count;
-      const at = (D) => fly(surface, { x: to.x + Math.cos(a) * D, y: to.y + Math.sin(a) * D }, to, M.full, 0, false);
-      let found = 0;
-      for (let D = 60000; D >= 0; D -= 1000) if (at(D)) { found = D; for (let E = D + 900; E > D; E -= 100) if (at(E)) { found = E; break; } break; }
-      const from = { x: to.x + Math.cos(a) * found, y: to.y + Math.sin(a) * found };
-      const r = fly(surface, from, to, M.full, 0, true);
-      if (r) out.push(Object.assign(r, { from, to, bearing: a, fall: M.full, glide: 0, angle: Math.round(Math.atan2(M.full, M.run) * 180 / Math.PI) }));
-    }
-    return out;
+    const r = fly(surface, from, to, best.fall, openAt, true);
+    return Object.assign(r, { fall: best.fall, openAt, manual: openAt > M.autoOpen, from, to, angle: Math.round(Math.atan2(best.fall, runFor(best.fall)) * 180 / Math.PI) });
   }
 
   // With the bus: the jump point on the bus line (from a to b) that puts you on the ground soonest, counted from the
   // moment the bus is at a.
-  function withBus(surface, a, b, to) {
+  function withBus(surface, a, b, to, opts) {
     const L = Math.hypot(b.x - a.x, b.y - a.y);
     if (!L) return null;
     const ux = (b.x - a.x) / L, uy = (b.y - a.y) / L;
@@ -148,7 +127,7 @@
       const from = { x: a.x + ux * d, y: a.y + uy * d };
       // skip jump points that cannot beat the best one even flying flat out
       if (best && d / M.busSpeed + Math.hypot(to.x - from.x, to.y - from.y) / M.run >= best.total) return;
-      const r = bestFrom(surface, from, to);
+      const r = bestFrom(surface, from, to, opts);
       if (!r) return;
       const total = d / M.busSpeed + r.time;
       if (!best || total < best.total) best = Object.assign(r, { total, busDist: d, busTime: d / M.busSpeed });
@@ -162,6 +141,6 @@
     return best;
   }
 
-  const api = { M, runFor, makeSurface, fly, bestFrom, approaches, withBus };
+  const api = { M, runFor, makeSurface, fly, bestFrom, withBus };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Droplab = api;
 })(typeof window !== 'undefined' ? window : globalThis);

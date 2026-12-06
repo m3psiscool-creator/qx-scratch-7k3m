@@ -7,7 +7,7 @@ smoothed (the map's outlines and wave streaks turn into jagged shapes when enlar
 shore taken from the rendered coastline. Away from land the tiles fade out so the game map's sea shows through.
 Rivers and lakes (water the game map shows on ground above sea level) get the same smooth water.
 The result is laid over the game map and written as a pyramid in <data>/hd: base.jpg (2048 px, the whole map) and
-512 px tiles in 8/ (4096 px across), 16/ (8192) and 32/ (16384), so the page is sharp however far out you are.
+512 px tiles in COUNT/4, COUNT/2 and COUNT folders (32 tiles: 8/ 4096 px, 16/ 8192, 32/ 16384); env TILES and WORLD set the size (Vega: TILES=40 WORLD=245000), so the page is sharp however far out you are.
 Needs numpy, Pillow and opencv.
 """
 import glob
@@ -21,17 +21,20 @@ import cv2
 import numpy as np
 from PIL import Image
 
-N, COUNT = 512, 32
+N = 512
+COUNT = int(os.environ.get("TILES", 32))   # tiles across: 32 for Delilah (200000 units), 40 for Vega (245000 units); must be a multiple of 4
+WORLD = float(os.environ.get("WORLD", 200000))
 SMALL = 128                 # per-tile size of the island-wide helper pictures
 G = SMALL * COUNT           # 4096: one helper pixel is about 49 world units
-UNITS = 200000 / G
+UNITS = WORLD / G
 SHALLOW = np.array([105, 214, 218], np.float32)   # lighter water right at the shore
 FADE_FROM, FADE_TO = 1400, 3600                   # world units from land where the water tiles fade out
 
 raw, data = sys.argv[1], sys.argv[2]
 out = os.path.join(data, "hd")
 shutil.rmtree(out, ignore_errors=True)
-for level in (8, 16, 32):
+LEVELS = [COUNT // 4, COUNT // 2, COUNT]
+for level in LEVELS:
     os.makedirs(os.path.join(out, str(level)))
 
 
@@ -132,7 +135,7 @@ for iy in range(COUNT):
         # the game map underneath (open sea, clouds), our picture over it
         below_it = np.asarray(under.resize((N, N), Image.BICUBIC, box=(ix * step, iy * step, (ix + 1) * step, (iy + 1) * step))).astype(np.float32)
         picture = (rgb * alpha[..., None] + below_it * (1 - alpha[..., None])).round().clip(0, 255).astype(np.uint8)
-        Image.fromarray(picture).save(os.path.join(out, "32", f"{ix}_{iy}.webp"), quality=82, method=4)
+        Image.fromarray(picture).save(os.path.join(out, str(COUNT), f"{ix}_{iy}.webp"), quality=82, method=4)
         half[iy * N // 2:(iy + 1) * N // 2, ix * N // 2:(ix + 1) * N // 2] = cv2.resize(picture, (N // 2, N // 2), interpolation=cv2.INTER_AREA)
 
 
@@ -142,13 +145,13 @@ def cut(whole, count):
             Image.fromarray(whole[y * N:(y + 1) * N, x * N:(x + 1) * N]).save(os.path.join(out, str(count), f"{x}_{y}.webp"), quality=84, method=4)
 
 
-cut(half, 16)
-quarter = cv2.resize(half, (8 * N, 8 * N), interpolation=cv2.INTER_AREA)
-cut(quarter, 8)
+cut(half, COUNT // 2)
+quarter = cv2.resize(half, (COUNT // 4 * N, COUNT // 4 * N), interpolation=cv2.INTER_AREA)
+cut(quarter, COUNT // 4)
 base = Image.fromarray(cv2.resize(quarter, (2048, 2048), interpolation=cv2.INTER_AREA))
 base.save(os.path.join(out, "base.jpg"), quality=88)
 sea_colour = "#%02x%02x%02x" % base.getpixel((4, 1024))
-json.dump({"v": int(time.time()), "base": 2048, "tile": N, "levels": [8, 16, 32], "sea": sea_colour},
+json.dump({"v": int(time.time()), "base": 2048, "tile": N, "levels": LEVELS, "sea": sea_colour},
           open(os.path.join(out, "hd.json"), "w"))
 size = sum(os.path.getsize(p) for p in glob.glob(os.path.join(out, "**", "*.*"), recursive=True))
 print(f"wrote the pyramid, {size / 1e6:.1f} MB")

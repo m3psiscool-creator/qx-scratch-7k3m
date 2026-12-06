@@ -53,6 +53,7 @@ async function invitePage() {
       ${choice("cash", Math.round(d.share * 100) + "% cash", `${money(d.per_month)} for each monthly payment they make, ${money(d.per_life)} if they buy lifetime. Paid from ${money(d.minimum)}.`)}</div>
       ${d.adult ? "" : '<label class="agree"><input type="checkbox" id="invadult"><span>For cash: I am 18 or older and agree to the referral rules in the <a href="#/terms">Terms</a>.</span></label>'}
       ${d.lifetime && d.reward === "month" ? "<p class=\"small\">You already have Pro for life, so free months add nothing. Pick cash if you are 18 or older.</p>" : ""}
+      <p class="small">Cash: any payout fees come out of your payment, and you report and pay your own taxes.</p>
       <p class="small">A change applies to friends who pay after it.</p><p class="small err" id="invmsg" role="alert"></p></section>
     <section class="inv-card"><h2>Results</h2><div class="inv-stats">${stat("Friends who paid", d.friends)}${stat("Free months earned", d.months)}${stat("Waiting (" + d.hold_days + " days)", money(d.cash.waiting))}${stat("Ready", money(d.cash.ready))}${stat("Paid to you", money(d.cash.paid))}</div>
       ${free ? `<p>${free}</p>` : ""}${d.cash.ready >= d.minimum ? "<p>Your balance is due. We send it through Stripe to the email on your account.</p>" : ""}</section>`;

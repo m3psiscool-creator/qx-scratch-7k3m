@@ -21,7 +21,8 @@ static class Render
 {
     sealed class Tex { public int W, H; public byte[] Rgba; public bool Bgr; public bool Pale; public float Mean; }
 
-    const float ViewX = -84500, ViewY = -72500, TileSize = 6250;
+    // season 43 (Delilah): -84500, -72500, 6250 (32 x 32 tiles). Season 44 (Vega): VIEWX=-135000 VIEWY=-130000 TILE=6125 (40 x 40)
+    static readonly float ViewX = float.Parse(Environment.GetEnvironmentVariable("VIEWX") ?? "-84500"), ViewY = float.Parse(Environment.GetEnvironmentVariable("VIEWY") ?? "-72500"), TileSize = float.Parse(Environment.GetEnvironmentVariable("TILE") ?? "6250");
     const int Out = 512, Super = 2, Apron = 128, Full = Out * Super + 2 * Apron;
     static readonly float Scale = TileSize / (Out * Super);   // units per drawing pixel
 
@@ -121,6 +122,8 @@ static class Render
             var like = new System.Text.RegularExpressions.Regex("(_D|_BC|_C|_BaseColor)$|Diffuse|Albedo|Base.?Colou?r", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             if (pick == null) foreach (var kv in p.Textures) if (like.IsMatch(kv.Key) && Take(kv.Key)) break;
             if (pick == null) Take("PM_Diffuse");
+            if (pick != null && pick.Name.Contains("RockBase", StringComparison.OrdinalIgnoreCase)) pick = null;   // Vega rocks: the picture is a lavender stand-in, the game tints it at run time
+            if (Environment.GetEnvironmentVariable("TEXLOG") == "1") Console.WriteLine("MAT " + key + " -> " + (pick?.Name ?? "none"));
             if (pick != null) tex = Load(pick); else Problem("material without a colour picture");
         }
         catch (Exception e) { Problem("material " + e.GetType().Name); }
@@ -257,7 +260,7 @@ static class Render
     static List<Item> Collect(DefaultFileProvider provider, float x0, float y0, float x1, float y1)
     {
         var extra = Environment.GetEnvironmentVariable("EXTRA");   // regex for more level folders
-        var cells = provider.Files.Keys.Where(k => k.EndsWith(".umap") && (k.Contains("Delilah/Content/Maps/Delilah_Terrain/_Generated_/")
+        var cells = provider.Files.Keys.Where(k => k.EndsWith(".umap") && (k.Contains(Environment.GetEnvironmentVariable("CELLS") ?? "Delilah/Content/Maps/Delilah_Terrain/_Generated_/")
             || (extra != null && System.Text.RegularExpressions.Regex.IsMatch(k, extra)))).Distinct().OrderBy(k => k).ToList();
         var items = new List<Item>(); var models = new Dictionary<string, Model>(); int done = 0;
         foreach (var cell in cells)

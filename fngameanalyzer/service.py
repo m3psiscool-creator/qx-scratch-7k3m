@@ -12,7 +12,7 @@ def pretty(event_id, window_id):
     import re
     name = re.sub(r"^epicgames_", "", event_id)
     name = re.sub(r"^S\d+_", "", name)
-    name = re.sub(r"_(NAC|NAW|EU|BR|ASIA|ME|OCE)$", "", name)
+    name = re.sub(r"_(NAC|NAE|NAW|EU|BR|ASIA|ME|OCE)$", "", name)
     name = name.replace("_", " ")
     name = re.sub(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", name)
     name = re.sub(r"\b(\w+) \1\b", r"\1", name)   # collapse repeated words
@@ -381,7 +381,7 @@ REGION_SUFFIX = None
 def siblings(window_id):
     """The same event in every region (window ids differ only in the trailing region code)."""
     import re
-    strip = lambda x: re.sub(r"_(NAC|NAW|EU|BR|ASIA|ME|OCE)$", "", x)
+    strip = lambda x: re.sub(r"_(NAC|NAE|NAW|EU|BR|ASIA|ME|OCE)$", "", x)
     key = strip(window_id)
     out = []
     for x in storage.window_list():
@@ -444,7 +444,7 @@ def bubble_view(window_id, goal=None, approx=False):
 def _series_key(window_id):
     """'S42_ReloadCashCup_DuosZB_Event5Round2_OCE' -> 'ReloadCashCup_DuosZB': the same event series across rounds and seasons."""
     import re
-    k = re.sub(r"_(NAC|NAW|EU|BR|ASIA|ME|OCE)$", "", window_id)
+    k = re.sub(r"_(NAC|NAE|NAW|EU|BR|ASIA|ME|OCE)$", "", window_id)
     k = re.sub(r"^S\d+_", "", k)
     k = re.sub(r"(Event|Qual|Heat|Round|Day|Week|Part|Stage)\d+", "", k)
     return re.sub(r"_+", "_", k).strip("_")
@@ -483,7 +483,7 @@ def _ics_text(x):
 
 def _event_key(window_id):
     import re
-    return re.sub(r"_(NAC|NAW|EU|BR|ASIA|ME|OCE)$", "", window_id)
+    return re.sub(r"_(NAC|NAE|NAW|EU|BR|ASIA|ME|OCE)$", "", window_id)
 
 
 def calendar_ics(site, region="", family="", category="", q="", window="", favs=""):

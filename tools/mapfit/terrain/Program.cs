@@ -41,6 +41,18 @@ if (mode == "vt")   // vt <package path> <out file> <mip>: first layer of a virt
     Console.WriteLine($"{c.Width} {c.Height} {c.PixelFormat} {c.Data.Length}");
     return;
 }
+if (mode == "dump")   // dump <package path without extension>: every export as JSON
+{
+    var pk = provider.LoadPackage(args[4]);
+    Console.WriteLine(Newtonsoft.Json.JsonConvert.SerializeObject(pk.GetExports(), Newtonsoft.Json.Formatting.Indented));
+    return;
+}
+if (mode == "ls")   // ls <regex>: every file whose path matches
+{
+    var rxl = new System.Text.RegularExpressions.Regex(args[4], System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    foreach (var k in provider.Files.Keys.Where(k => rxl.IsMatch(k)).OrderBy(k => k).Take(int.Parse(Environment.GetEnvironmentVariable("LSMAX") ?? "300"))) Console.WriteLine(k);
+    return;
+}
 if (mode == "render") { Render.Run(provider, args); return; }
 var rx = new System.Text.RegularExpressions.Regex(args[4]);
 var list = provider.Files.Keys.Where(k => k.EndsWith(".umap") && rx.IsMatch(k)).Distinct().OrderBy(k => k).Take(mode == "scan" && args.Length > 5 ? int.Parse(args[5]) : 100000).ToList();
@@ -112,7 +124,7 @@ foreach (var f in list)
         if (land > 0) { Console.WriteLine($"HIT {f} {land} " + string.Join(",", ex.Where(e => e.ExportType.Contains("Landscape") || e.ExportType.Contains("Terrain")).Select(e => e.ExportType).Distinct())); found++; }
         if (n % 25 == 0) Console.WriteLine("... " + n);
     }
-    catch (Exception e) { Console.WriteLine("fail " + f + " " + e.Message.Split('\n')[0]); }
+    catch (Exception e) { Console.WriteLine("fail " + f + " " + e.Message.Split('\n')[0] + (Environment.GetEnvironmentVariable("STACK") == "1" ? "\n" + e.StackTrace : "")); }
     if (found >= 3) break;
 }
 Console.WriteLine("packages " + n);

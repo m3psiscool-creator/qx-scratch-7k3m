@@ -1,12 +1,13 @@
 "use strict";
 // Pages, navigation and the router. Helpers live in lib.js, the Strategy tab in strategy.js.
 const app = $("#app");
-const TYPE = { FNCS: "FNCS", CASHCUP: "Cash cup", SKINCUP: "Skin cup", VICTORYCUP: "Victory cup", WORKSHOP: "Evaluation cup", TESTCUP: "Test cup" };
+const TYPE = { FNCS: "FNCS", CASHCUP: "Cash cup", SKINCUP: "Skin cup", VICTORYCUP: "Victory cup", WORKSHOP: "Evaluation cup", TESTCUP: "Test cup", ARENAS: "Arenas" };
 const ACTIVE = ["live", "games finishing"];
-const REGIONS = ["NAC", "NAW", "EU", "BR", "ASIA", "ME", "OCE"];
+const REGIONS = ["NAE", "NAW", "EU", "BR", "ASIA", "ME", "OCE"];
 const DOT = { live: "#2ecc71", "games finishing": "#2ecc71", "ended (collecting)": "#f5a623", upcoming: "#f5a623", finished: "#9aa3b4", "not collected yet": "#9aa3b4" };
 let timers = [];
 let REGION = store.get("region", "");
+if (REGION === "NAC") { REGION = ""; store.set("region", ""); }   // NAC no longer exists (Epic split it into NAE and NAW)
 let FILT = store.get("filt", { q: "", type: "", cls: "", status: "", fav: false });
 let FAVS = new Set(store.get("favs", []));
 
@@ -127,7 +128,7 @@ document.addEventListener("click", e => { const p = $(".acctpop"); if (p && $("#
 const calUrl = (o = {}) => "/api/calendar.ics?" + new URLSearchParams(Object.fromEntries(Object.entries(o).filter(([, v]) => v))).toString();
 
 // ---------------------------------------------------------------- favourites (an event is starred in every region)
-const evKey = id => id.replace(/_(NAC|NAW|EU|BR|ASIA|ME|OCE)$/, "");
+const evKey = id => id.replace(/_(NAC|NAE|NAW|EU|BR|ASIA|ME|OCE)$/, "");
 const isFav = id => FAVS.has(evKey(id));
 const star = id => `<a href="javascript:void 0" class="star ${isFav(id) ? "on" : ""}" data-fav="${esc(evKey(id))}" title="Favourite this event in every region">${isFav(id) ? "★" : "☆"}</a>`;
 document.addEventListener("click", e => {
@@ -313,7 +314,7 @@ document.addEventListener("keydown", e => {
   if (it && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); location.hash = "#/t/" + encodeURIComponent(it.window_id) + "/" + SESS.tab; }
 });
 let TW = null, TPAGE = 0, TQ = "", TTOP = null;
-const TABS = [["overview", "Overview"], ["strategy", "Strategy"], ["predictions", "Predictions"], ["leaderboard", "Leaderboard"], ["rewards", "Rewards"]];
+const TABS = [["overview", "Overview"], ["strategy", "Strategy"], ["predictions", "Predictions"], ["leaderboard", "Leaderboard"], ["games", "Games"], ["rewards", "Rewards"]];
 async function tournament(id, tab) {
   tab = TABS.some(t => t[0] === tab) ? tab : "overview";
   const w = await j("/api/window?window=" + encodeURIComponent(id));
@@ -339,6 +340,7 @@ async function tournament(id, tab) {
   else if (tab === "strategy") { if (canSee(w)) await tabStrategy(w, open); else lockBox($("#panel"), "cutoff", w.window_id, "The strategy plan and predictions for this tournament"); }
   else if (tab === "predictions") await tabPredictions(w, open);
   else if (tab === "leaderboard") await tabLeaderboard(w, open);
+  else if (tab === "games") await tabGames(w, open);
   else $("#panel").innerHTML = rewardsCard(w);
 }
 async function tabOverview(w, open) {
@@ -400,6 +402,27 @@ async function tabLeaderboard(w, open) {
   $("#q").oninput = () => { clearTimeout(wait); wait = setTimeout(() => { if (!$("#q")) return; TQ = $("#q").value.trim(); TPAGE = 0; boardLoad(); }, 350); };
   await boardLoad();
   if (open) every(60000, () => { if (TPAGE === 0 && !TQ) boardLoad(); });
+}
+
+// Games tab: the games being played right now. Epic lists the live games; the players and their points are shown when 25 or fewer are left.
+async function tabGames(w, open) {
+  $("#panel").innerHTML = `<div class="card"><div class="hd"><h2>Live games</h2><span class="sub" id="gmsub"></span></div><div id="gmbd">${skel(1, 200)}</div></div>`;
+  const wid = w.window_id;
+  const load = async () => {
+    const g = await j("/api/games?window=" + encodeURIComponent(wid)), el = $("#gmbd");
+    if (!el || TW.window_id !== wid) return;
+    $("#gmsub").innerHTML = g.live ? `<span class="pill live">LIVE</span> ${g.ts ? "updated " + ago(Math.max(0, Math.round(Date.now() / 1000 - g.ts))) : ""}` : "";
+    if (g.error) return el.innerHTML = `<p class="lb-empty">${esc(g.error)}</p>`;
+    if (!g.live) return el.innerHTML = `<p class="lb-empty">${g.state === "upcoming" ? "Games appear here once the event starts." : "This event has finished. The Games tab only shows games while they are being played."}</p>`;
+    if (!g.count) return el.innerHTML = `<p class="lb-empty">No games are being played right now.</p>`;
+    if (g.games === null) return el.innerHTML = `<div class="kpis">${kpi(g.count === 1 ? "Game live" : "Games live", nf(g.count), "being played right now", "hero")}</div><p class="lb-empty">The players of each game are listed once ${g.limit} or fewer games are still live.</p>`;
+    const solo = w.mode === "solo";
+    el.innerHTML = `<div class="kpis">${kpi(g.count === 1 ? "Game live" : "Games live", nf(g.count), "being played right now", "hero")}${kpi(solo ? "Players in games" : "Teams in games", nf(g.games.reduce((n, x) => n + x.teams.length, 0)))}</div>` +
+      g.games.map((x, i) => `<div class="scroll" style="margin-top:14px"><table><caption style="text-align:left;font-weight:700;padding:6px 0">Game ${i + 1} <span class="small">· ${nf(x.teams.length)} ${solo ? "players" : "teams"} still playing${x.unmatched ? ` · ${nf(x.unmatched)} not on the board yet` : ""}</span></caption>
+        <tr><th class="n">Rank</th><th>${solo ? "Player" : "Team"}</th><th class="n">Points</th><th class="n">Games</th></tr>${x.teams.map(t => `<tr><td class="n">${nf(t.rank)}</td><td>${t.players.map(p => esc(p.name)).join(", ") || "–"}</td><td class="n">${nf(t.points)}</td><td class="n">${nf(t.games)}</td></tr>`).join("") || '<tr><td colspan="4" class="mut">Players not on the leaderboard yet.</td></tr>'}</table></div>`).join("");
+  };
+  await load();
+  if (open) every(15000, load);
 }
 
 async function predictInto(el, rank, o = {}) {

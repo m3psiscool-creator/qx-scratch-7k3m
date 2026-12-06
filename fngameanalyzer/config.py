@@ -28,6 +28,8 @@ DEVICE_CLIENTS = [
 FAMILIES = {
     "FNCS": ["fncs"],
     "CASHCUP": ["cashcup", "cash_cup"],
+    # Arenas events are tournamentType "Other" at Epic, so they are found by name (ArenaCashCup stays a cash cup, it matches above)
+    "ARENAS": ["arenascircuit", "arenas_circuit", "arenafightnight", "arena_fight_night"],
     "TESTCUP": ["reloadsolotest", "reload_solo_test", "reloadtestcup"],
 }
 # Epic's own tournamentType -> our family. Anything else (Ranked, Victory, Workshop...) is ignored.
@@ -47,9 +49,9 @@ POST_END_GRACE = 22 * 60       # shown as "games finishing"
 FINALIZE_AFTER = 25 * 60       # keep polling this long after the end, then store the final board
 REQUEST_DELAY =float(os.environ.get("FNGA_DELAY", "0.4"))  # seconds between API calls
 # Regions the hosted collector tracks (comma separated Epic region codes in event ids).
-ALL_REGIONS = ["NAC", "NAW", "EU", "BR", "ASIA", "ME", "OCE"]
-# Only NAC and EU are collected (keeps the database compute low); FNGA_REGIONS overrides, e.g. "NAC,EU,BR"
-TRACKED_REGIONS = [r for r in os.environ.get("FNGA_REGIONS", "NAC,EU").split(",") if r]
+ALL_REGIONS = ["NAE", "NAW", "EU", "BR", "ASIA", "ME", "OCE"]
+# Only NAE and EU are collected (North America was NAC up to season 43; Epic split it into NAE and NAW from season 44, old NAC windows stay in the database) (keeps the database compute low); FNGA_REGIONS overrides, e.g. "NAC,EU,BR"
+TRACKED_REGIONS = [r for r in os.environ.get("FNGA_REGIONS", "NAE,EU").split(",") if r]
 # region parameter of Epic's event download call (NAE returns both NAC and NAW events)
 DOWNLOAD_REGIONS = ["NAC", "NAW", "NAE", "EU", "BR", "ASIA", "ME", "OCE"]
 

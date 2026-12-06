@@ -4,11 +4,12 @@ Static site in `droplab/` (own Vercel project `droplab`; deploy from that folder
 It closes itself unless the live version (fortnite-api.com/v2/aes) is listed in `droplab/data/meta.json` and the data is under 30 days old.
 
 ## After a game update (needs the PC with the game installed)
-Work folder: any temp folder with `keys.json` (https://fortnite-api.com/v2/aes) and `map.usmap` (uedb.dev mappings).
+Work folder: any temp folder with `keys.json` (https://fortnite-api.com/v2/aes; when that lags a new season, api-fortnite.com serves `/api/v1/aes` and `/api/v1/mappings` with a free key in the `x-api-key` header; its key entries use `guid`, the tool wants `pakGuid`) and `map.usmap`.
+   Season 44.00 (Dec 2026, map Vega) needed local CUE4Parse patches for IoStore container header version 7 (`FIoContainerHeader`: count, size, ids, entries; tolerant tail) - see `tools/mapfit/cue4_local_patches.diff` for the older patches. The `terrain` tool also has `ls <regex>` and `dump <package>` modes (find the minimap texture and camera data).
 1. Parser: `tools/mapfit/cue4` (CUE4Parse clone, 858ecc7). Local patch in `ULandscapeTextureStorageProviderFactory.ReadMips`:
    `if (Ar.Game < GAME_UE6_0)` -> `if (Ar.Game < GAME_UE5_0)`, or only one terrain piece loads.
 2. Paks: `C:\Program Files\Epic Games\epic\Fortnite\FortniteGame\Content\Paks` (the other `Epic Games\Fortnite` folder is stale).
-3. Map codename: see the log line `Welcomed by server (Level: ...)` (this season: Delilah).
+3. Map codename: see the log line `Welcomed by server (Level: ...)` (season 43: Delilah, season 44: Vega, level `Plugins/GameFeatures/Vega_Map/Content/Maps/Vega_Terrain.umap`).
 4. `tools/mapfit/terrain`: `heights "Plugins/GameFeatures/Delilah/Content/Maps/Delilah_Terrain\.umap$" heights.bin`
    and `tex FortniteGame/Content/Athena/Apollo/Maps/UI/Apollo_Terrain_Minimap mini.raw`.
 5. Replays: build `worker/landings`, run each tournament replay with `GLIDE=1 GROUND=1` into `all/<name>.json`
@@ -35,3 +36,7 @@ Main level files only; light-effect meshes are skipped by name (`Skip` in `Rende
 Bus 800 m, 53.4 m/s. Run speed 18 m/s. Dive 21-60 m/s fall. Glider 5 m/s fall. Glider pulls out from about 105 m above the
 surface. After a cut: fall up to 40 m/s, forced reopen from about 22 m. Check against 309 real drops: median real time
 0.75 s slower than the planner, 1.9% more than 0.5 s faster (same matches the numbers were fitted on).
+
+## Season 44 (Vega) state
+Built on 2026-12-06 from 96 of the owner's own 44.00 replays (normal Battle Royale playlists, so no building heights: `build_data.py` only counts Showdown matches) and the in-game minimap. Measured on 44.00: glider 5 m/s, dive up to about 58 m/s, auto open about 80-105 m above the surface, bus 800 m: same as 43.11. The page also accepts a live version OLDER than the data (fortnite-api.com lags a new season).
+Detailed pictures (sharp trees, buildings, rocks): Vega has no baked ground-colour texture (only runtime virtual textures), so `ground.raw` is the in-game minimap warped to the -131072..131072 square (2048 px) and the renderer draws the 341,000 placed meshes of `Vega_Map/Content/Maps/Vega_Terrain/_Generated_/` over the terrain: `VIEWX=-135000 VIEWY=-130000 TILE=6125 CELLS="Vega_Map/Content/Maps/Vega_Terrain/_Generated_/" terrain ... render heights.bin ground.raw 0 0 40 40 raw mini.raw` (about 12 minutes), then `TILES=40 WORLD=245000 build_tiles.py raw <data>` (levels 10/20/40). Ground between objects is as soft as the minimap; rocks are purple because the game's own map paints them so (Vega rock texture `RockBase` is a stand-in, skipped).

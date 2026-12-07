@@ -352,6 +352,7 @@ async function showParsed(w) {
   const p = await j("/api/drops/parsed?window=" + encodeURIComponent(w.window_id)), el = $("#tparsed");
   if (!el || TW !== w || p.error) return;
   const none = !/_(EU|NAE|NAC)$/i.test(w.window_id) ? "replays are only read for EU and North America East"
+    : /arena/i.test(w.window_id) ? "Arena replays are not read"
     : w.end > Date.now() / 1000 ? "replays are read after the tournament ends"
       : w.end < Date.now() / 1000 - 27 * 86400 ? "too old, its replays have expired" : "not read yet (runs at 3 PM and 9 PM Central)";
   el.innerHTML = parsedBar(p, none);

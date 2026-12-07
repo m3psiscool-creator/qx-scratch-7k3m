@@ -14,7 +14,8 @@ const [wins, have] = await Promise.all([j('/api/windows'), j('/api/drops/events'
 const now = Date.now() / 1000;
 // a window the worker already read to the end is skipped (windows with downloads that kept failing come back after 3 days)
 const finished = (w) => { const c = (have[w.window_id] || {}).complete; return !!c && (!c.failed || now - c.at < 3 * 86400); };
-const tracked = (w) => /_(EU|NAE|NAC)$/i.test(w.window_id);   // owner's choice: EU and North America (NAE from season 44, NAC before)
+// owner's choice: EU and North America (NAE from season 44, NAC before), never Arena tournaments (their downloads keep failing)
+const tracked = (w) => /_(EU|NAE|NAC)$/i.test(w.window_id) && !/arena/i.test(w.window_id);
 // Scheduled runs work only on days with a tournament (EU or North America East), counted in Central time. GitHub often starts
 // hours late, so the small hours still count as the day before.
 if (process.env.TOURNAMENT_DAYS_ONLY) {

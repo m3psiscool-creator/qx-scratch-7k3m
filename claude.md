@@ -115,3 +115,4 @@ Hosted site that predicts the points needed for any rank (1-10,000) in Fortnite 
 - Git pushes do not deploy (`git.deploymentEnabled: false`): deploy with `npx vercel deploy --prod` (site from the repo root, Droplab from `droplab/`).
 - Replay worker: scheduled runs only on days with an EU or NAE tournament (`TOURNAMENT_DAYS_ONLY`); uploads and answers on `/api/admin/` are gzipped.
 - Vercel firewall rule "Block WordPress probes" denies `*.php` and `/wp-*`.
+- Replay worker never reads Arena tournaments (owner's call, any window id containing `arena`).

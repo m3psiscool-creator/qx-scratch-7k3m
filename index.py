@@ -1066,7 +1066,7 @@ def tick(authorization: str = Header(default=""), x_admin_key: str = Header(defa
     # database (so it can scale to zero in between and use less compute). ?sync=1 always runs.
     every = int(os.environ.get("TICK_EVERY_MIN", "5"))
     if not sync and ((every > 1 and (int(time.time()) // 60) % every != 0) or not collector.should_run()):
-        return {"skipped": True, "reason": f"runs every {every} minutes while a tournament is on, about once an hour otherwise"}
+        return {"skipped": True, "reason": f"runs every {every} minutes while a tournament is on, about every 6 hours otherwise"}
     if collector.final_stretch(time.time(), ahead=every * 60):
         _start_fast()   # first, so the 30-second collecting does not wait for the rest of this pass
     return collector.run_tick(duration=int(os.environ.get("TICK_SECONDS", "25")), force_sync=bool(sync))

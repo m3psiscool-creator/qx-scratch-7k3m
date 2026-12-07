@@ -13,11 +13,12 @@ BACKFILL_PER_POLL = 2  # old finished windows downloaded per pass when time allo
 
 
 # ---- quiet outside tournaments: the database may sleep, so the collector only works while a tournament with prizes or
-# advancement (NAC/EU) is running, plus a margin before and after; otherwise it checks about once an hour.
-IDLE_CHECK = 55 * 60    # when nothing is on, the next check is this far away (the 5-minute slot after it runs)
+# advancement (NAC/EU) is running, plus a margin before and after; otherwise it checks about every 6 hours.
+IDLE_CHECK = 6 * 3600 - 300    # when nothing is on, the next check is this far away (the 5-minute slot after it runs)
 ACTIVE_LEAD = 5 * 60    # start this long before a tournament
 ACTIVE_TAIL = config.FINALIZE_AFTER + 5 * 60   # last games finish, the final board is stored, then stop
-_IDLE_UNTIL = 0.0       # in process memory: a cold start simply checks once
+_IDLE_UNTIL = 0.0       # also kept in Vercel's Runtime Cache, so a restarted instance does not wake the database to find out
+IDLE_CHECK_ROLLING = 3 * 3600   # without the permanent Epic login the rolling one expires after 8 hours: never leave it that long
 
 # the final stretch: from 30 minutes before a tournament ends until 20 minutes after, boards are collected every 30 seconds
 FINAL_BEFORE = 30 * 60
@@ -64,8 +65,44 @@ def run_fast(until):
     return passes
 
 
+_CACHE = None
+
+
+def _cache():
+    global _CACHE
+    if _CACHE is None:
+        try:
+            from vercel.functions import RuntimeCache
+            _CACHE = RuntimeCache(namespace="collector")
+        except Exception:
+            _CACHE = False
+    return _CACHE
+
+
+def _nap(until):
+    """Remember until when there is nothing to do (0 = something is on)."""
+    global _IDLE_UNTIL
+    _IDLE_UNTIL = until
+    try:
+        if _cache():
+            _cache().set("idle_until", until, {"ttl": max(int(until - time.time()), 60)})
+    except Exception as ex:
+        print("could not remember the nap:", str(ex)[:200])
+
+
 def should_run(now=None):
-    return (now or time.time()) >= _IDLE_UNTIL
+    global _IDLE_UNTIL
+    now = now or time.time()
+    if now < _IDLE_UNTIL:
+        return False
+    try:
+        until = float((_cache() and _cache().get("idle_until")) or 0)
+    except Exception:
+        until = 0.0
+    if now < until:
+        _IDLE_UNTIL = until
+        return False
+    return True
 
 
 def _activity(now):
@@ -363,12 +400,13 @@ def run_tick(duration=50, interval=30, force_sync=False):
                 log.append(("names", "", nn))
     except Exception as ex:
         log.append(("error", "extras", str(ex)[:120]))
-    global _IDLE_UNTIL
     active, nxt = _activity(time.time())
     if active:
-        _IDLE_UNTIL = 0.0
+        _nap(0.0)
     else:   # nothing on: sleep until the next check, or shortly before the next tournament starts
-        _IDLE_UNTIL = max(time.time() + 60, min(time.time() + IDLE_CHECK, (nxt or 1e18) - ACTIVE_LEAD))
+        gap = IDLE_CHECK if auth._device() else IDLE_CHECK_ROLLING
+        _nap(max(time.time() + 60, min(time.time() + gap, (nxt or 1e18) - ACTIVE_LEAD)))
+        print(f"collector idle for {round((_IDLE_UNTIL - time.time()) / 60)} minutes")
     log.append(("mode", "active" if active else "idle", ""))
     out = {"ok": True, "synced": synced, "log": log[-12:], "seconds": round(time.time() - t0, 1)}
     used = storage.egress_bytes() - eg0

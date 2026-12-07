@@ -37,5 +37,12 @@ class QuietTest(unittest.TestCase):
         collector._IDLE_UNTIL = 0.0
         self.assertTrue(collector.should_run())
 
+    def test_nap_survives_a_restart(self):
+        collector._nap(time.time() + 3600)
+        collector._IDLE_UNTIL = 0.0          # a new instance: nothing in memory
+        self.assertFalse(collector.should_run())
+        collector._nap(0.0)
+        self.assertTrue(collector.should_run())
+
 if __name__ == "__main__":
     unittest.main()

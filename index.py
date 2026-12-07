@@ -19,7 +19,7 @@ CACHE_TTL = {"/api/predict": 120, "/api/bubble": 120, "/api/home": 20, "/api/liv
              "/api/window": 60, "/api/board": 30, "/api/series": 30, "/api/thresholds": 30,
              "/api/archive": 300, "/api/classes": 300, "/api/class": 300, "/api/fncs": 120,
              "/api/players": 300, "/api/player": 300,
-             "/api/scoring": 600, "/api/profile": 600, "/api/pace": 300, "/api/safety": 120, "/api/ladder": 120, "/api/tempo": 600, "/api/me": 30, "/api/account": 600, "/api/sessions": 120, "/api/drops/events": 120, "/api/drops/info": 300, "/api/drops/grid": 120, "/api/drops/area": 120, "/api/drops/hotspots": 120, "/api/drops/loot": 300, "/api/tracks/player": 60, "/api/tracks/recent": 120, "/api/tracks/windows": 120, "/api/tracks/window": 120, "/api/tracks/playerwindow": 120, "/api/tracks/game": 600, "/api/drops/areas": 120, "/api/drops/maps": 600, "/api/drops/mapdata": 300, "/api/calendar.ics": 300, "/api/health": 30, "/api/art": 21600, "/api/public/demo": 3600}
+             "/api/scoring": 600, "/api/profile": 600, "/api/pace": 300, "/api/safety": 120, "/api/ladder": 120, "/api/tempo": 600, "/api/me": 30, "/api/account": 600, "/api/sessions": 120, "/api/drops/events": 120, "/api/drops/info": 300, "/api/drops/parsed": 60, "/api/drops/grid": 120, "/api/drops/area": 120, "/api/drops/hotspots": 120, "/api/drops/loot": 300, "/api/tracks/player": 60, "/api/tracks/recent": 120, "/api/tracks/windows": 120, "/api/tracks/window": 120, "/api/tracks/playerwindow": 120, "/api/tracks/game": 600, "/api/drops/areas": 120, "/api/drops/maps": 600, "/api/drops/mapdata": 300, "/api/calendar.ics": 300, "/api/health": 30, "/api/art": 21600, "/api/public/demo": 3600}
 
 
 # API paths anyone may call (sign-in itself, the tournament pictures, the calendar feed, aggregate numbers for the signed-out home page)
@@ -618,6 +618,11 @@ def api_drops_events():
 @app.get("/api/drops/info")
 def api_drops_info(window: str):
     return _api(drops.map_info, window)
+
+
+@app.get("/api/drops/parsed")
+def api_drops_parsed(window: str):
+    return _api(drops.parsed, window)
 
 
 @app.get("/api/drops/grid")

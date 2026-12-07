@@ -326,7 +326,7 @@ async function tournament(id, tab) {
   <div class="crumb"><a href="#/schedule">Schedule</a> › ${esc(w.region)}</div>
   <div class="card" data-art="${esc(w.window_id)}" data-fam="${esc(w.family)}"><div class="hd" style="margin:0"><div><h1 style="font-size:1.45rem">${star(w.window_id)}${esc(w.name)}</h1>
     <div class="chips" style="margin-top:8px"><span class="pill">${esc(w.region)}</span><span class="pill">${esc(gm(w.category))}</span><span class="pill">${TYPE[w.family]}</span>${pill(w.status)}${w.status === "upcoming" || ACTIVE.includes(w.status) ? `<a class="pill ac" href="${calUrl({ window: w.window_id })}" title="Download a calendar entry with a 30 minute reminder">＋ Calendar</a>` : ""}</div></div>
-    <div class="small" style="text-align:right" id="cd"></div></div>${regionChips(w, tab)}<div class="mestrip" id="mestrip"></div><div id="sessions"></div></div>
+    <div class="small" style="text-align:right" id="cd"></div></div>${regionChips(w, tab)}<div class="mestrip" id="mestrip"></div><div id="sessions"></div><div id="tparsed"></div></div>
   <div id="myg"></div>
   <div class="tabbar">${TABS.map(([k, label]) => `<a href="#/t/${encodeURIComponent(w.window_id)}/${k}" class="${k === tab ? "on" : ""}">${label}${k === "strategy" ? '<span class="new">NEW</span>' : ""}</a>`).join("")}</div>
   <div id="panel"></div>`;
@@ -335,6 +335,7 @@ async function tournament(id, tab) {
   const open = w.status === "upcoming" || ACTIVE.includes(w.status);
   const stripMe = async force => { if (!ACCT || w.status === "upcoming") return; const r = await fetchMe(w.window_id, force); const el = $("#mestrip"); if (el) el.innerHTML = meLine(r, w.window_id); const mg = $("#myg"); if (mg) { mg.innerHTML = myGames(r); $$(".sid", mg).forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.sid); b.textContent = "copied"; } catch (e) { b.textContent = b.dataset.sid; } }); } };
   loadSessions(w, tab);
+  showParsed(w); if (open) every(180000, () => showParsed(w));
   stripMe(); if (open) every(180000, () => stripMe(true));   // your own result, checked automatically on every event page
   if (tab === "overview") await tabOverview(w, open);
   else if (tab === "strategy") { if (canSee(w)) await tabStrategy(w, open); else lockBox($("#panel"), "cutoff", w.window_id, "The strategy plan and predictions for this tournament"); }
@@ -342,6 +343,15 @@ async function tournament(id, tab) {
   else if (tab === "leaderboard") await tabLeaderboard(w, open);
   else if (tab === "games") await tabGames(w, open);
   else $("#panel").innerHTML = rewardsCard(w);
+}
+// replay reading progress, in the tournament header so every tab shows it
+async function showParsed(w) {
+  const p = await j("/api/drops/parsed?window=" + encodeURIComponent(w.window_id)), el = $("#tparsed");
+  if (!el || TW !== w || p.error) return;
+  const none = !/_(EU|NAE|NAC)$/i.test(w.window_id) ? "replays are only read for EU and North America East"
+    : w.end > Date.now() / 1000 ? "replays are read after the tournament ends"
+      : w.end < Date.now() / 1000 - 27 * 86400 ? "too old, its replays have expired" : "not read yet (runs at 3 PM and 9 PM Central)";
+  el.innerHTML = parsedBar(p, none);
 }
 async function tabOverview(w, open) {
   const adv = (w.advance || []).map(a => `Top ${a[0]}: ${esc(a[1].replace(/^Advance: /, ""))}`).join(" · ");

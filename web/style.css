@@ -720,5 +720,6 @@ button.inv-opt:hover{background:var(--sf);border-color:var(--ac)}button.inv-opt.
 
 .dr-best{margin-top:4px}
 .dr-parsed{padding:12px 16px}
+#tparsed .dr-parsed{margin:12px 0 0;box-shadow:none}
 .dr-parsed .bar{height:8px;border-radius:99px;background:var(--sf3);margin-top:8px;overflow:hidden}
 .dr-parsed .bar div{height:100%;background:var(--ac)}

@@ -314,12 +314,12 @@ def map_info(window_id):
             "begin": w["begin"], "end": w["end"], "final": bool(w["final"]),
             "playlist": playlist, "game_type": meta.get("game_type"), "mode": meta.get("mode"), "build": build, "codename": codename,
             "label": label, "match_cap": meta.get("match_cap"), "goal": service.goal_of(meta),
-            "map": rec, "map_check": check, "parsed": _parsed(window_id), "landings": (avail.get(window_id) or (0, 0))[0], "games": (avail.get(window_id) or (0, 0))[1],
+            "map": rec, "map_check": check, "parsed": parsed(window_id), "landings": (avail.get(window_id) or (0, 0))[0], "games": (avail.get(window_id) or (0, 0))[1],
             "note": (None if rec.get("image") else
                      f"No picture of this map is available yet{' (' + codename + ')' if codename else ''}: a map picture is only shown when it is a real image of that map.")}
 
 
-def _parsed(window_id):
+def parsed(window_id):
     """How many of the tournament's matches have been read from replays (total is known once the worker has listed them)."""
     done = len((storage.kv_get("drops_done:" + window_id) or {}).get("sessions") or [])
     total = int(storage.kv_get("drops_total:" + window_id) or 0)

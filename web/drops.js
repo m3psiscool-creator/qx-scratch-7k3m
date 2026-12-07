@@ -60,11 +60,11 @@ function warp(im, f) {
   return c;
 }
 // how many of the tournament's matches have been read from replays: at the top, so it is seen without scrolling
-function parsedBar(p) {
+function parsedBar(p, none) {
   if (!p) return "";
   const share = p.total ? Math.min(1, p.matches / p.total) : null;
   const text = share != null ? `<b style="font-size:1.2rem">${pc(share, 0)}</b> parsed · ${nf(p.matches)} of ${nf(p.total)} matches${p.complete ? " · finished" : ""}`
-    : p.matches ? `<b style="font-size:1.2rem">${nf(p.matches)}</b> matches parsed${p.complete ? " · finished" : " · the % appears after the next run lists all matches"}` : "<b>0%</b> parsed · not read yet";
+    : p.matches ? `<b style="font-size:1.2rem">${nf(p.matches)}</b> matches parsed${p.complete ? " · finished" : " · the % appears after the next run lists all matches"}` : `<b>0%</b> parsed · ${none || "not read yet"}`;
   return `<div class="card dr-parsed"><div>${text}</div><div class="bar"><div style="width:${share != null ? Math.round(share * 100) : p.complete ? 100 : 0}%"></div></div></div>`;
 }
 function infoCard(i) {

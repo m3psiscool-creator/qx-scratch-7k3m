@@ -323,7 +323,10 @@ def _parsed(window_id):
     """How many of the tournament's matches have been read from replays (total is known once the worker has listed them)."""
     done = len((storage.kv_get("drops_done:" + window_id) or {}).get("sessions") or [])
     total = int(storage.kv_get("drops_total:" + window_id) or 0)
-    return {"matches": done, "total": max(total, done) if total else None, "complete": window_id in (storage.kv_get("drops_complete") or {})}
+    c = (storage.kv_get("drops_complete") or {}).get(window_id)
+    if not total and c and done:   # read to the end before totals were stored: what was read plus what failed
+        total = done + int(c.get("failed") or 0)
+    return {"matches": done, "total": max(total, done) if total else None, "complete": bool(c)}
 
 
 # ---------------------------------------------------------------- the Map tab: a map's picture and every container on it

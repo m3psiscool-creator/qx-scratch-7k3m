@@ -41,7 +41,7 @@ async function loadDrops(wid) {
   const info = await j("/api/drops/info?window=" + encodeURIComponent(wid));
   if (info.error) { tool.innerHTML = `<div class="card err">${esc(info.error)}</div>`; return; }
   DR.info = info; DR.top = info.goal ? info.goal.rank : 100;
-  tool.innerHTML = info.landings ? `<div id="dcontrols"></div><div id="dmap"></div><div id="dloot"></div>${infoCard(info)}` : infoCard(info) + noData(info);
+  tool.innerHTML = parsedBar(info.parsed) + (info.landings ? `<div id="dcontrols"></div><div id="dmap"></div><div id="dloot"></div>${infoCard(info)}` : infoCard(info) + noData(info));
   if (!info.landings) return;
   await loadPlan();
   if (!isPro()) { lockBox($("#dmap"), "pro", "", "Landing heatmaps, contest rates, chest positions and area stats"); return; }
@@ -59,12 +59,13 @@ function warp(im, f) {
   x.drawImage(im, -f.L * S / 2, -f.L * S / 2, f.L * S, f.L * S);
   return c;
 }
-// how many of the tournament's matches have been read from replays
-function parsedKpi(p) {
+// how many of the tournament's matches have been read from replays: at the top, so it is seen without scrolling
+function parsedBar(p) {
   if (!p) return "";
   const share = p.total ? Math.min(1, p.matches / p.total) : null;
-  const note = share != null ? `${pc(share, 0)} of the matches${p.complete ? " · finished" : ""}` : p.complete ? "finished reading" : p.matches ? "still reading" : "not started";
-  return `<div class="kpi"><div class="l">Matches parsed</div><div class="v" style="font-size:1.1rem">${nf(p.matches)}${p.total ? " of " + nf(p.total) : ""}</div><div class="d">${note}</div>${share != null ? `<div style="height:6px;border-radius:99px;background:var(--sf3);margin-top:6px;overflow:hidden"><div style="height:100%;width:${Math.round(share * 100)}%;background:var(--ac)"></div></div>` : ""}</div>`;
+  const text = share != null ? `<b style="font-size:1.2rem">${pc(share, 0)}</b> parsed · ${nf(p.matches)} of ${nf(p.total)} matches${p.complete ? " · finished" : ""}`
+    : p.matches ? `<b style="font-size:1.2rem">${nf(p.matches)}</b> matches parsed${p.complete ? " · finished" : " · the % appears after the next run lists all matches"}` : "<b>0%</b> parsed · not read yet";
+  return `<div class="card dr-parsed"><div>${text}</div><div class="bar"><div style="width:${share != null ? Math.round(share * 100) : p.complete ? 100 : 0}%"></div></div></div>`;
 }
 function infoCard(i) {
   const m = i.map;
@@ -72,7 +73,7 @@ function infoCard(i) {
     <div class="kpis" style="margin:0"><div class="kpi"><div class="l">Map</div><div class="v" style="font-size:1.1rem">${esc(m && m.name ? m.name : i.label)}</div><div class="d">${m && m.credit ? esc(m.credit) : i.note ? esc(i.note) : ""}${i.map_check && i.map_check.status === "mismatch" ? `<br><span class="err">⚠ The saved picture does not match where teams landed (${pc(i.map_check.on_land, 0)} on land), so it is hidden. This event may use a different map.</span>` : ""}</div></div>
       <div class="kpi"><div class="l">Playlist</div><div class="v" style="font-size:.95rem;word-break:break-all">${esc(i.playlist || "unknown")}</div><div class="d">${i.codename ? "codename " + esc(i.codename) + " · " : ""}${i.build ? "builds on" : "zero build"} · ${esc(i.mode || "")}</div></div>
       <div class="kpi"><div class="l">Format</div><div class="v" style="font-size:1.1rem">${i.match_cap || "?"} games</div><div class="d">${i.goal ? "goal: top " + nf(i.goal.rank) + " (" + esc(i.goal.kind) + ")" : "no single goal"}</div></div>
-      <div class="kpi"><div class="l">Landing data</div><div class="v" style="font-size:1.1rem">${i.landings ? nf(i.landings) + " landings" : "none yet"}</div><div class="d">${i.landings ? i.games + " game" + (i.games === 1 ? "" : "s") + " recorded" : "loads after the event ends"}</div></div>${parsedKpi(i.parsed)}</div></div>`;
+      <div class="kpi"><div class="l">Landing data</div><div class="v" style="font-size:1.1rem">${i.landings ? nf(i.landings) + " landings" : "none yet"}</div><div class="d">${i.landings ? i.games + " game" + (i.games === 1 ? "" : "s") + " recorded" : "loads after the event ends"}</div></div></div></div>`;
 }
 const noData = i => `<div class="card"><div class="hd"><h2>No landing data for this tournament yet</h2></div>
   <p>Landings are read from the match replays of recent tournaments. They are loaded automatically a few hours after an event ends and only for events from roughly the last nine days, because Epic deletes replays after one to two weeks. ${i.final ? "Older events cannot be loaded." : "This event has not finished yet."} Once landings are loaded you get heatmaps of everyone and of the teams that qualified, and you can draw any area on the map.</p>
@@ -249,22 +250,42 @@ async function lootCard(first) {
   if (d.error) { box.innerHTML = `<div class="card"><div class="hd"><h2>Best loot for the fewest players</h2></div><p class="err">${esc(d.error)}</p></div>`; return; }
   DR.areas = d; renderLoot();
 }
+// what "best" means for each column of the loot table: 1 = more is better, -1 = less is better
+const BEST = { chests: [1, "most chests"], lootage: [-1, "chests looted early least often"], players_per_game: [-1, "fewest players"], contest: [-1, "least contested"],
+  score: [1, "highest loot score"], chests_per_player: [1, "most chests per player"], free_chests: [1, "most chests still free"], avg_points: [1, "most points per game"], qualifier_share: [1, "highest share of qualified teams"] };
+function lootOrder(key) {   // best first; areas without the number go last, equal ones by loot score
+  const dir = (BEST[key] || [1])[0];
+  return (a, b) => key === "label" ? +a.label - +b.label : (a[key] == null) - (b[key] == null) || dir * (b[key] - a[key]) || b.score - a.score;
+}
+function showArea(r) {
+  DR.mark = { x: r.x, y: r.y, r: r.r, label: r.label };
+  selectPoly(circle(r.x, r.y, r.r), `Loot area ${r.label}`);
+  $("#dmap").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function bestArea(key) {
+  // points and qualified share from one or two landings are luck: only areas with a real sample count, when there are any
+  const sampled = ["avg_points", "qualifier_share"].includes(key) ? DR.areas.areas.filter(a => a.landings >= 10) : [];
+  const r = (sampled.length ? sampled : DR.areas.areas).slice().sort(lootOrder(key))[0];
+  if (!r) return;
+  DR.lootSort = key; renderLoot();
+  const row = $$("#dloot .dr-row").find(t => t.dataset.l === `${r.label}-${r.x}`); if (row) row.classList.add("on");
+  showArea(r);
+}
 function renderLoot() {
   const box = $("#dloot"), d = DR.areas; if (!box || !d) return;
   const cols = [["label", "Area", 0], ["chests", "Chests", 1], ["lootage", "Looted early", 1], ["players_per_game", "Players / game", 1], ["contest", "Contest rate", 1], ["score", "Loot score", 1], ["chests_per_player", "Chests per player", 1], ["free_chests", "Chests still free", 1], ["avg_points", "Pts / game", 1], ["qualifier_share", "Qualified share", 1]];
-  const key = DR.lootSort || "score", asc = ["players_per_game", "lootage"].includes(key);
-  const rows = d.areas.slice().sort((a, b) => key === "label" ? a.label.localeCompare(b.label) : asc ? a[key] - b[key] : b[key] - a[key]);
+  const key = DR.lootSort || "score";
+  const rows = d.areas.slice().sort(lootOrder(key));
   const best = d.areas[0];
   box.innerHTML = `<div class="card"><div class="hd"><h2>Best loot for the fewest players</h2><span class="sub">${nf(DR.loot.chests)} chests found · lootage = share of games in which a chest was opened in the first minutes · ${nf(d.chest_matches)} matches</span></div>
     ${best ? `<p style="margin:0 0 10px">Most loot for the fewest players: <b>area ${esc(best.label)}</b> with <b>${best.chests} chests</b> and only <b>${nd(best.players_per_game, 1)} players</b> landing per game (loot score ${nd(best.score, 2)} = chests ÷ (players + 1); chests there are looted early in ${pc(best.lootage, 0)} of games).</p>` : ""}
-    <div class="small" style="margin-bottom:8px">On average <b>${nd(d.teams_per_match, 1)}</b> teams (${nd(d.teams_per_match * d.team_size, 1)} players) land per game. ${d.lobby && d.teams_per_match < d.lobby * 0.9 ? `<b class="err">Only ${nd(d.teams_per_match, 1)} of ${d.lobby} teams per match were loaded for this tournament (it was loaded before full lobbies were included), so players per game are too low here.</b> ` : ""}Click a row to mark the area on the map, click a heading to sort.</div>
-    <div class="scroll"><table><tr>${cols.map(([k, l, n]) => `<th class="${n ? "n" : ""}" data-s="${k}" style="cursor:pointer">${l}${key === k ? " ▾" : ""}</th>`).join("")}</tr>` +
+    <div class="small" style="margin-bottom:8px">On average <b>${nd(d.teams_per_match, 1)}</b> teams (${nd(d.teams_per_match * d.team_size, 1)} players) land per game. ${d.lobby && d.teams_per_match < d.lobby * 0.9 ? `<b class="err">Only ${nd(d.teams_per_match, 1)} of ${d.lobby} teams per match were loaded for this tournament (it was loaded before full lobbies were included), so players per game are too low here.</b> ` : ""}Click a row to mark the area on the map, click a heading to sort (best first), or press <b>Best</b> under a heading to jump to that spot.</div>
+    <div class="scroll"><table><tr>${cols.map(([k, l, n]) => `<th class="${n ? "n" : ""}" data-s="${k}" style="cursor:pointer">${l}${key === k ? " ▾" : ""}${BEST[k] ? `<br><button class="chip dr-best" data-b="${k}" title="Show the area with the ${BEST[k][1]}">Best</button>` : ""}</th>`).join("")}</tr>` +
     rows.map(r => `<tr class="dr-row" data-l="${esc(r.label)}-${r.x}" style="cursor:pointer"><td><b>${esc(r.label)}</b></td><td class="n">${r.chests}</td><td class="n">${pc(r.lootage, 0)}</td><td class="n">${nd(r.players_per_game, 1)}</td><td class="n ${ctCls(r.contest)}">${r.contest == null ? "–" : pc(r.contest, 0)}</td><td class="n"><b>${nd(r.score, 2)}</b></td><td class="n">${nd(r.chests_per_player, 2)}</td><td class="n">${nd(r.free_chests, 1)}</td><td class="n">${nd(r.avg_points)}</td><td class="n">${pc(r.qualifier_share, 1)}</td></tr>`).join("") + "</table></div></div>";
   $$("#dloot th").forEach(t => t.onclick = () => { DR.lootSort = t.dataset.s; renderLoot(); });
+  $$("#dloot .dr-best").forEach(b => b.onclick = e => { e.stopPropagation(); bestArea(b.dataset.b); });
   $$("#dloot .dr-row").forEach(t => t.onclick = () => {
     const r = d.areas.find(a => `${a.label}-${a.x}` === t.dataset.l); if (!r) return; $$("#dloot .dr-row.on").forEach(x => x.classList.remove("on")); t.classList.add("on");
-    DR.mark = { x: r.x, y: r.y, r: r.r, label: r.label };
-    selectPoly(circle(r.x, r.y, r.r), `Loot area ${r.label}`);
-    $("#dmap").scrollIntoView({ behavior: "smooth", block: "start" });
+    showArea(r);
   });
 }

@@ -717,3 +717,8 @@ button.inv-opt:hover{background:var(--sf);border-color:var(--ac)}button.inv-opt.
 .mp-kind.on{opacity:1;background:var(--sf3)!important;color:var(--tx)!important;border-color:var(--ac)!important;box-shadow:inset 0 0 0 1px var(--ac)}
 .mp-kind img{width:20px;height:20px}
 .mp-card .dr-canvas{max-width:900px;margin:0 auto}
+
+.dr-best{margin-top:4px}
+.dr-parsed{padding:12px 16px}
+.dr-parsed .bar{height:8px;border-radius:99px;background:var(--sf3);margin-top:8px;overflow:hidden}
+.dr-parsed .bar div{height:100%;background:var(--ac)}

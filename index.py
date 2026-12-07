@@ -4,8 +4,11 @@ import hmac
 import os
 import re
 import time
+import zlib
 
+import requests
 from fastapi import FastAPI, Header, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from fngameanalyzer import alerts, art, auth, billing, signin, collector, config, discordid, droplab, drops, insights, livegames, me, paywall, referral, service, storage, strategy, tracks
@@ -15,8 +18,8 @@ app = FastAPI()
 
 # How long Vercel's cache may reuse an answer (seconds). Identical requests inside this window cost
 # the database nothing, whoever asks and however often a page refreshes.
-CACHE_TTL = {"/api/predict": 120, "/api/bubble": 120, "/api/home": 20, "/api/live": 15, "/api/games": 15, "/api/windows": 60,
-             "/api/window": 60, "/api/board": 30, "/api/series": 30, "/api/thresholds": 30,
+CACHE_TTL = {"/api/predict": 25, "/api/bubble": 25, "/api/home": 20, "/api/live": 15, "/api/games": 15, "/api/windows": 60,
+             "/api/window": 60, "/api/board": 25, "/api/series": 25, "/api/thresholds": 25,
              "/api/archive": 300, "/api/classes": 300, "/api/class": 300, "/api/fncs": 120,
              "/api/players": 300, "/api/player": 300,
              "/api/scoring": 600, "/api/profile": 600, "/api/pace": 300, "/api/safety": 120, "/api/ladder": 120, "/api/tempo": 600, "/api/me": 30, "/api/account": 600, "/api/sessions": 120, "/api/drops/events": 120, "/api/drops/info": 300, "/api/drops/parsed": 60, "/api/drops/grid": 120, "/api/drops/area": 120, "/api/drops/hotspots": 120, "/api/drops/loot": 300, "/api/tracks/player": 60, "/api/tracks/recent": 120, "/api/tracks/windows": 120, "/api/tracks/window": 120, "/api/tracks/playerwindow": 120, "/api/tracks/game": 600, "/api/drops/areas": 120, "/api/drops/maps": 600, "/api/drops/mapdata": 300, "/api/calendar.ics": 300, "/api/health": 30, "/api/art": 21600, "/api/public/demo": 3600}
@@ -90,6 +93,41 @@ async def meter(request, call_next):
     except Exception:
         pass
     return resp
+
+
+class AdminGzip:
+    """The replay worker moves large JSON: on /api/admin/ accept gzipped request bodies and gzip the answers."""
+    LIMIT = 64 * 1024 * 1024   # largest unpacked body
+
+    def __init__(self, app):
+        self.app, self.zipped = app, GZipMiddleware(app, minimum_size=1000)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or not scope["path"].startswith("/api/admin/"):
+            return await self.app(scope, receive, send)
+        headers = dict(scope["headers"])
+        key = headers.get(b"x-admin-key", b"")
+        if headers.get(b"content-encoding") == b"gzip" and key.isascii() and _is_admin(key.decode()):   # only the owner's bodies are unpacked
+            body, more = b"", True
+            while more:
+                m = await receive()
+                body, more = body + m.get("body", b""), m.get("more_body", False)
+            if body[:2] == b"\x1f\x8b":
+                z = zlib.decompressobj(16 + zlib.MAX_WBITS)
+                body = z.decompress(body, self.LIMIT)
+                if z.unconsumed_tail:
+                    return await JSONResponse({"error": "body too large"}, status_code=413)(scope, receive, send)
+            scope = dict(scope, headers=[(k, v) for k, v in scope["headers"] if k not in (b"content-encoding", b"content-length")]
+                         + [(b"content-length", str(len(body)).encode())])
+            sent = [{"type": "http.request", "body": body, "more_body": False}]
+
+            async def replay(original=receive):
+                return sent.pop() if sent else await original()
+            receive = replay
+        await self.zipped(scope, receive, send)
+
+
+app.add_middleware(AdminGzip)
 
 
 def _is_admin(key):
@@ -1000,6 +1038,25 @@ async def login(req: Request):
         return {"ok": False, "error": str(e)[:300]}
 
 
+def _start_fast():
+    """Run /api/tick/fast as its own request and do not wait: the caller (cron-job.org) gives up after 30 seconds."""
+    try:
+        requests.get(f"https://{MAIN_HOST}/api/tick/fast", headers={"x-admin-key": os.environ.get("ADMIN_KEY", "")}, timeout=(5, 1))
+    except requests.exceptions.ReadTimeout:
+        pass   # expected: it keeps running on its own
+    except Exception as e:
+        print("could not start the fast collector:", str(e)[:200])
+
+
+@app.get("/api/tick/fast")
+def tick_fast(x_admin_key: str = Header(default="")):
+    """Final stretch of a tournament: collect every 30 seconds until the next 5-minute tick takes over."""
+    if not _is_admin(x_admin_key):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    now = time.time()
+    return {"passes": collector.run_fast(min((now // 300 + 1) * 300 - 3, now + 285))}
+
+
 @app.get("/api/tick")
 def tick(authorization: str = Header(default=""), x_admin_key: str = Header(default=""), sync: int = 0):
     secret = os.environ.get("CRON_SECRET", "")
@@ -1009,7 +1066,9 @@ def tick(authorization: str = Header(default=""), x_admin_key: str = Header(defa
     # database (so it can scale to zero in between and use less compute). ?sync=1 always runs.
     every = int(os.environ.get("TICK_EVERY_MIN", "5"))
     if not sync and ((every > 1 and (int(time.time()) // 60) % every != 0) or not collector.should_run()):
-        return {"skipped": True, "reason": f"runs every {every} minutes while a tournament is on, about every 30 minutes otherwise"}
+        return {"skipped": True, "reason": f"runs every {every} minutes while a tournament is on, about once an hour otherwise"}
+    if collector.final_stretch(time.time(), ahead=every * 60):
+        _start_fast()   # first, so the 30-second collecting does not wait for the rest of this pass
     return collector.run_tick(duration=int(os.environ.get("TICK_SECONDS", "25")), force_sync=bool(sync))
 
 

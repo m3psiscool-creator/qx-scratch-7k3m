@@ -59,7 +59,7 @@ async function tabStrategy(w, open) {
   j("/api/tempo?window=" + encodeURIComponent(w.window_id)).then(t => { SS.d.tempo = t; renderPersonal(); });
   if (ACCT) loadMe();
   await loadRank();
-  if (open) { every(120000, () => loadRank(true)); every(180000, () => { if (ACCT) loadMe(true, true); }); }
+  if (open) { everyLive(w, 120000, () => loadRank(true)); every(180000, () => { if (ACCT) loadMe(true, true); }); }
 }
 
 async function loadRank(quiet) {

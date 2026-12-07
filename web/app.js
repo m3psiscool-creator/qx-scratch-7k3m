@@ -12,6 +12,9 @@ let FILT = store.get("filt", { q: "", type: "", cls: "", status: "", fav: false 
 let FAVS = new Set(store.get("favs", []));
 
 function every(ms, fn) { timers.push(setInterval(fn, ms)); }
+// a tournament's last 30 minutes and the 20 after it: the server collects every 30 seconds then, so its pages refresh that often too
+const finalStretch = w => { const t = Date.now() / 1000; return t >= w.end - 1800 && t <= w.end + 1200; };
+function everyLive(w, ms, fn) { let last = Date.now(); every(5000, () => { if (Date.now() - last >= (finalStretch(w) ? 30000 : ms) - 500) { last = Date.now(); fn(); } }); }
 function clearAll() { timers.forEach(clearInterval); timers = []; destroyCharts(); }
 // finished tournaments are open to everyone; only upcoming and live ones cost a free use (same rule as paywall.finished)
 const canSee = w => (w.status !== "upcoming" && !ACTIVE.includes(w.status)) || isOpen("cutoff", w.window_id);
@@ -332,7 +335,7 @@ async function tournament(id, tab) {
   <div id="panel"></div>`;
   const tick = () => { const t = w.begin - Date.now() / 1000, e = w.end - Date.now() / 1000; $("#cd") && ($("#cd").innerHTML = t > 0 ? `starts in <b class="cd">${dur(t)}</b>` : e > 0 ? `games can start for <b class="cd">${dur(e)}</b>` : ""); };
   tick(); every(1000, tick);
-  const open = w.status === "upcoming" || ACTIVE.includes(w.status);
+  const open = w.status === "upcoming" || ACTIVE.includes(w.status) || finalStretch(w);
   const stripMe = async force => { if (!ACCT || w.status === "upcoming") return; const r = await fetchMe(w.window_id, force); const el = $("#mestrip"); if (el) el.innerHTML = meLine(r, w.window_id); const mg = $("#myg"); if (mg) { mg.innerHTML = myGames(r); $$(".sid", mg).forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.sid); b.textContent = "copied"; } catch (e) { b.textContent = b.dataset.sid; } }); } };
   loadSessions(w, tab);
   showParsed(w); if (open) every(180000, () => showParsed(w));
@@ -369,7 +372,7 @@ async function tabOverview(w, open) {
   if (goal && seen) await predictInto($("#ovpred"), goal.rank, { compact: true });
   else if (goal) lockBox($("#ovpred"), "cutoff", w.window_id, "The predicted cutoff for this tournament");
   await thresholds(true);
-  if (open) every(120000, () => { if (goal && seen) predictInto($("#ovpred"), goal.rank, { compact: true, quiet: true }); thresholds(true); });
+  if (open) everyLive(w, 120000, () => { if (goal && seen) predictInto($("#ovpred"), goal.rank, { compact: true, quiet: true }); thresholds(true); });
 }
 async function tabPredictions(w, open) {
   const presets = [1, 10, 35, 50, 100, 250, 500, 1000, 2000, 3000, 5000, 7500, 10000];
@@ -391,7 +394,7 @@ async function tabPredictions(w, open) {
     lockBox($("#plock"), "cutoff", w.window_id, "The rank calculator, predicted cutoffs and bubble for this tournament");
     $$("#rngseg button").forEach(b => b.onclick = () => { TRANGE = +b.dataset.h; $$("#rngseg button").forEach(x => x.classList.toggle("on", x === b)); const cv = $("#ch2"); if (cv) cv.dataset.sig = ""; timeChart(); });
     await Promise.all([timeChart(), thresholds(true)]);
-    if (open) every(60000, () => { timeChart(); thresholds(true); });
+    if (open) everyLive(w, 60000, () => { timeChart(); thresholds(true); });
     return;
   }
   $("#go").onclick = () => { predict(); bubble(); };
@@ -400,8 +403,8 @@ async function tabPredictions(w, open) {
   $$("#rngseg button").forEach(b => b.onclick = () => { TRANGE = +b.dataset.h; $$("#rngseg button").forEach(x => x.classList.toggle("on", x === b)); const cv = $("#ch2"); if (cv) cv.dataset.sig = ""; timeChart(); });
   await Promise.all([predict(), ladderChart(), timeChart(), thresholds(false), bubble()]);
   if (open) {
-    every(120000, () => { predict(true); bubble(); ladderChart(); });
-    every(60000, () => { timeChart(); thresholds(false); });
+    everyLive(w, 120000, () => { predict(true); bubble(); ladderChart(); });
+    everyLive(w, 60000, () => { timeChart(); thresholds(false); });
   }
 }
 async function tabLeaderboard(w, open) {
@@ -411,7 +414,7 @@ async function tabLeaderboard(w, open) {
   let wait = 0;
   $("#q").oninput = () => { clearTimeout(wait); wait = setTimeout(() => { if (!$("#q")) return; TQ = $("#q").value.trim(); TPAGE = 0; boardLoad(); }, 350); };
   await boardLoad();
-  if (open) every(60000, () => { if (TPAGE === 0 && !TQ) boardLoad(); });
+  if (open) everyLive(w, 60000, () => { if (TPAGE === 0 && !TQ) boardLoad(); });
 }
 
 // Games tab: the games being played right now. Epic lists the live games; the players and their points are shown when 25 or fewer are left.

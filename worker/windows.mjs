@@ -15,6 +15,16 @@ const now = Date.now() / 1000;
 // a window the worker already read to the end is skipped (windows with downloads that kept failing come back after 3 days)
 const finished = (w) => { const c = (have[w.window_id] || {}).complete; return !!c && (!c.failed || now - c.at < 3 * 86400); };
 const tracked = (w) => /_(EU|NAE|NAC)$/i.test(w.window_id);   // owner's choice: EU and North America (NAE from season 44, NAC before)
+// Scheduled runs work only on days with a tournament (EU or North America East), counted in Central time. GitHub often starts
+// hours late, so the small hours still count as the day before.
+if (process.env.TOURNAMENT_DAYS_ONLY) {
+  const day = (s) => new Date(s * 1000).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+  const today = day(now - 6 * 3600);
+  if (!wins.some((w) => tracked(w) && (day(w.begin) === today || day(w.end) === today))) {
+    console.error(`no tournament on ${today}: nothing to read today`);
+    process.exit(0);
+  }
+}
 const list = wins
   .filter((w) => tracked(w) && w.final && w.end > now - 27 * 86400 && w.end < now - 1800 && !finished(w) && ((have[w.window_id] || {}).landings || 0) < cap)
   .sort((a, b) => ((have[a.window_id] || {}).landings || 0) - ((have[b.window_id] || {}).landings || 0) || b.end - a.end)

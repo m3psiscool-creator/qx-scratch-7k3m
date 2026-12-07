@@ -45,6 +45,7 @@ jobs:
         env:
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
           LANDINGS_DLL: ${{ github.workspace }}/worker/landings/out/LandingsReplayReader.dll
+          TOURNAMENT_DAYS_ONLY: ${{ github.event_name == 'schedule' && '1' || '' }}
         run: |
           limit="${{ github.event.inputs.limit || '600' }}"
           # scheduled runs stop after 90 minutes (the paid database bills for the time it is awake); manual runs may take 290

@@ -13,11 +13,16 @@ BACKFILL_PER_POLL = 2  # old finished windows downloaded per pass when time allo
 
 
 # ---- quiet outside tournaments: the database may sleep, so the collector only works while a tournament with prizes or
-# advancement (NAC/EU) is running, plus a margin before and after; otherwise it checks about every 30 minutes.
-IDLE_CHECK = 25 * 60    # when nothing is on, the next check is this far away (the 5-minute slot after it runs)
+# advancement (NAC/EU) is running, plus a margin before and after; otherwise it checks about once an hour.
+IDLE_CHECK = 55 * 60    # when nothing is on, the next check is this far away (the 5-minute slot after it runs)
 ACTIVE_LEAD = 5 * 60    # start this long before a tournament
 ACTIVE_TAIL = config.FINALIZE_AFTER + 5 * 60   # last games finish, the final board is stored, then stop
 _IDLE_UNTIL = 0.0       # in process memory: a cold start simply checks once
+
+# the final stretch: from 30 minutes before a tournament ends until 20 minutes after, boards are collected every 30 seconds
+FINAL_BEFORE = 30 * 60
+FINAL_AFTER = 20 * 60
+FAST_EVERY = 30
 
 
 # collected even without reward data: skin cups, and evaluation cups (their round 2 pays nothing and advances nobody)
@@ -30,6 +35,33 @@ def prized(w):
         return True
     m = w.get("meta") or {}
     return bool(classify.goal_of(m) or m.get("advance"))
+
+
+def final_stretch(now, ahead=0):
+    """Tracked tournaments with prizes whose final stretch is on now, or starts within `ahead` seconds."""
+    return [w for w in storage.window_list() if w["region"] in config.TRACKED_REGIONS and prized(w)
+            and w["end"] - FINAL_BEFORE <= now + ahead and now <= w["end"] + FINAL_AFTER]
+
+
+def run_fast(until):
+    """Snapshot the tournaments in their final stretch every FAST_EVERY seconds until `until`. Returns the number of passes."""
+    e = Epic(auth.Session())
+    passes = 0
+    while True:
+        t = time.time()
+        try:
+            ws = final_stretch(t)
+            if ws:
+                with ThreadPoolExecutor(max_workers=min(8, len(ws))) as ex:
+                    list(ex.map(lambda w: _snap(e, w), ws))
+                passes += 1
+        except Exception as ex:   # one bad pass must not end the stretch
+            print("fast pass failed:", str(ex)[:200])
+        if t + FAST_EVERY >= until:
+            break
+        time.sleep(max(t + FAST_EVERY - time.time(), 0))
+    storage.egress_flush()
+    return passes
 
 
 def should_run(now=None):

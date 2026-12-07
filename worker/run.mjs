@@ -2,6 +2,7 @@
 //   node run.mjs <window_id> [--limit 50] [--maxms 240000] [--dry]
 // env: ADMIN_KEY (required), SITE, LANDINGS_DLL (path of the built landings tool), DOTNET (dotnet executable),
 //      MAP_BOUNDS "minX,maxX,minY,maxY" (world units, default -55000,55000,-55000,55000)
+import { gzipSync } from 'node:zlib';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,7 +24,8 @@ const LIMIT = opt('limit', 50), MAXMS = opt('maxms', 240000), DRY = args.include
 if (!windowId || !KEY) { console.error('usage: ADMIN_KEY=... node run.mjs <window_id> [--limit N] [--maxms MS] [--dry]'); process.exit(2); }
 
 const api = async (path, init = {}) => {
-  const r = await fetch(SITE + path, { signal: AbortSignal.timeout(120000), ...init, headers: { 'x-admin-key': KEY, 'content-type': 'application/json', ...(init.headers || {}) } })
+  const packed = init.body && init.body.length > 2000;   // large uploads go gzipped: the same data in far fewer bytes
+  const r = await fetch(SITE + path, { signal: AbortSignal.timeout(120000), ...init, ...(packed ? { body: gzipSync(init.body) } : {}), headers: { 'x-admin-key': KEY, 'content-type': 'application/json', ...(packed ? { 'content-encoding': 'gzip' } : {}), ...(init.headers || {}) } })
     .catch((e) => { throw new Error(`${path.split('?')[0]}: ${e.message} (${e.cause?.code || e.cause?.message || e.name})`); });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.error) throw new Error(`${path}: ${j.error || r.status}`);

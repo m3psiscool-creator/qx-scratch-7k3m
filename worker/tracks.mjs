@@ -2,6 +2,7 @@
 //   node tracks.mjs <window_id> [--limit 10] [--top 1000] [--dry]
 // env: ADMIN_KEY (required), SITE, LANDINGS_DLL, DOTNET, MAP_BOUNDS (same as run.mjs)
 // Picks the matches with the most teams that finished in the top N (those are the ones that show how qualifiers rotate).
+import { gzipSync } from 'node:zlib';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,7 +20,8 @@ const opt = (name, d) => { const i = args.indexOf(`--${name}`); return i >= 0 ? 
 const LIMIT = opt('limit', 10), TOP = opt('top', 1000), DRY = args.includes('--dry');
 if (!windowId || !KEY) { console.error('usage: ADMIN_KEY=... node tracks.mjs <window_id> [--limit N] [--top N] [--dry]'); process.exit(2); }
 const api = async (path, init = {}) => {
-  const r = await fetch(SITE + path, { signal: AbortSignal.timeout(120000), ...init, headers: { 'x-admin-key': KEY, 'content-type': 'application/json', ...(init.headers || {}) } })
+  const packed = init.body && init.body.length > 2000;   // large uploads go gzipped: the same data in far fewer bytes
+  const r = await fetch(SITE + path, { signal: AbortSignal.timeout(120000), ...init, ...(packed ? { body: gzipSync(init.body) } : {}), headers: { 'x-admin-key': KEY, 'content-type': 'application/json', ...(packed ? { 'content-encoding': 'gzip' } : {}), ...(init.headers || {}) } })
     .catch((e) => { throw new Error(`${path.split('?')[0]}: ${e.message} (${e.cause?.code || e.cause?.message || e.name})`); });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.error) throw new Error(`${path}: ${j.error || r.status}`);

@@ -1050,7 +1050,7 @@ def _start_fast():
 
 @app.get("/api/tick/fast")
 def tick_fast(x_admin_key: str = Header(default="")):
-    """Final stretch of a tournament: collect every 30 seconds until the next 5-minute tick takes over."""
+    """Final stretch of a tournament: collect every minute until the next 5-minute tick takes over."""
     if not _is_admin(x_admin_key):
         return JSONResponse({"error": "unauthorized"}, status_code=401)
     now = time.time()
@@ -1068,7 +1068,7 @@ def tick(authorization: str = Header(default=""), x_admin_key: str = Header(defa
     if not sync and ((every > 1 and (int(time.time()) // 60) % every != 0) or not collector.should_run()):
         return {"skipped": True, "reason": f"runs every {every} minutes while a tournament is on, about every 6 hours otherwise"}
     if collector.final_stretch(time.time(), ahead=every * 60):
-        _start_fast()   # first, so the 30-second collecting does not wait for the rest of this pass
+        _start_fast()   # first, so the one-minute collecting does not wait for the rest of this pass
     return collector.run_tick(duration=int(os.environ.get("TICK_SECONDS", "25")), force_sync=bool(sync))
 
 

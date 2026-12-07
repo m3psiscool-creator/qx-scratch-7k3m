@@ -20,10 +20,10 @@ ACTIVE_TAIL = config.FINALIZE_AFTER + 5 * 60   # last games finish, the final bo
 _IDLE_UNTIL = 0.0       # also kept in Vercel's Runtime Cache, so a restarted instance does not wake the database to find out
 IDLE_CHECK_ROLLING = 3 * 3600   # without the permanent Epic login the rolling one expires after 8 hours: never leave it that long
 
-# the final stretch: from 30 minutes before a tournament ends until 20 minutes after, boards are collected every 30 seconds
+# the final stretch: from 30 minutes before a tournament ends until 20 minutes after, boards are collected every minute
 FINAL_BEFORE = 30 * 60
 FINAL_AFTER = 20 * 60
-FAST_EVERY = 30
+FAST_EVERY = 60
 
 
 # collected even without reward data: skin cups, and evaluation cups (their round 2 pays nothing and advances nobody)

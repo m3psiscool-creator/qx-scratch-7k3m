@@ -27,7 +27,7 @@ class FinalStretchTest(unittest.TestCase):
     def test_only_tracked_tournaments_with_prizes(self):
         self.assertFalse(self.stretch([W("BR", 1000), W("EU", 1000, goal=False)], 900))
 
-    def test_fast_polls_every_30_seconds(self):
+    def test_fast_polls_every_minute(self):
         clock, snaps = [1000.0], []
         with mock.patch.object(collector, "final_stretch", return_value=[{"window_id": "a"}]), \
              mock.patch.object(collector, "_snap", side_effect=lambda e, w: snaps.append(clock[0])), \
@@ -35,8 +35,8 @@ class FinalStretchTest(unittest.TestCase):
              mock.patch.object(collector.storage, "egress_flush"), \
              mock.patch.object(collector.time, "time", side_effect=lambda: clock[0]), \
              mock.patch.object(collector.time, "sleep", side_effect=lambda s: clock.__setitem__(0, clock[0] + s)):
-            self.assertEqual(collector.run_fast(1285.0), 10)
-        self.assertEqual([t - 1000 for t in snaps], list(range(0, 300, 30)))
+            self.assertEqual(collector.run_fast(1285.0), 5)
+        self.assertEqual([t - 1000 for t in snaps], list(range(0, 300, 60)))
 
 
 class GzipTest(unittest.TestCase):

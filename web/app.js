@@ -12,9 +12,9 @@ let FILT = store.get("filt", { q: "", type: "", cls: "", status: "", fav: false 
 let FAVS = new Set(store.get("favs", []));
 
 function every(ms, fn) { timers.push(setInterval(fn, ms)); }
-// a tournament's last 30 minutes and the 20 after it: the server collects every 30 seconds then, so its pages refresh that often too
+// a tournament's last 30 minutes and the 20 after it: the server collects every minute then, so its pages refresh that often too
 const finalStretch = w => { const t = Date.now() / 1000; return t >= w.end - 1800 && t <= w.end + 1200; };
-function everyLive(w, ms, fn) { let last = Date.now(); every(5000, () => { if (Date.now() - last >= (finalStretch(w) ? 30000 : ms) - 500) { last = Date.now(); fn(); } }); }
+function everyLive(w, ms, fn) { let last = Date.now(); every(5000, () => { if (Date.now() - last >= (finalStretch(w) ? 60000 : ms) - 500) { last = Date.now(); fn(); } }); }
 function clearAll() { timers.forEach(clearInterval); timers = []; destroyCharts(); }
 // finished tournaments are open to everyone; only upcoming and live ones cost a free use (same rule as paywall.finished)
 const canSee = w => (w.status !== "upcoming" && !ACTIVE.includes(w.status)) || isOpen("cutoff", w.window_id);

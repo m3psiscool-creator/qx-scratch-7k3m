@@ -629,7 +629,8 @@ body.signedout{overflow-x:clip}
 .fl-h{position:absolute;inset:0;color:#fff}
 .fl-dark{position:absolute;inset:0;background:radial-gradient(90% 70% at 50% 62%,#181a3e,#080810)}
 #flc{position:absolute;inset:0;width:100%;height:100%;display:block}
-.fl-hc{position:absolute;left:0;right:0;top:0;padding:clamp(24px,5vh,56px) 4vw 0;display:flex;flex-direction:column;align-items:center;text-align:center;will-change:transform,opacity,filter}
+.fl-hc{isolation:isolate;position:absolute;left:0;right:0;top:0;padding:clamp(24px,5vh,56px) 4vw 0;display:flex;flex-direction:column;align-items:center;text-align:center;will-change:transform,opacity,filter}
+.fl-hc::before{content:"";position:absolute;left:50%;top:0;width:min(900px,100%);height:100%;transform:translateX(-50%);background:radial-gradient(ellipse 50% 52% at 50% 46%,rgba(8,8,18,.82),rgba(8,8,18,0));z-index:-1;pointer-events:none}
 .fl-eye{font:500 .72rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#a6a6c2}
 .lp .fl-hc h1{font-size:clamp(2.2rem,min(5vw,8.4vh),4.6rem);line-height:1.02;letter-spacing:-.045em;font-weight:700;max-width:15ch;margin:14px 0 0;color:#fff}
 .lp .fl-hc h1 em{background:linear-gradient(90deg,#c0b8ff,#ffa285);-webkit-background-clip:text;background-clip:text;color:transparent;padding-right:.06em}

@@ -605,7 +605,9 @@ body.signedout .pubin{display:inline-flex!important}
 @media(max-width:640px){.pg-grid{grid-template-columns:minmax(0,1fr)}}
 .pg-cta{text-align:center;padding:44px 24px;border:1px solid var(--line);border-radius:26px;background:var(--sf);margin-top:40px!important}
 .pg-cta h2{font-size:1.6rem}.pg-cta p{margin-inline:auto}
-.pubfoot{margin-top:60px;padding:40px 0 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:28px;color:var(--mut);font-size:.88rem;position:relative;overflow:hidden}
+.pubfoot{margin-top:60px;margin-bottom:-70px;padding:40px 0 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:28px;color:var(--mut);font-size:.88rem;position:relative;overflow:hidden}
+.pubfoot .pf-top,.pubfoot .pf-bar{padding-inline:var(--pfx)}
+.pubfoot .pf-bar{margin-inline:var(--pfx);padding-inline:0}
 .pubfoot .pf-top{display:flex;justify-content:space-between;gap:40px;flex-wrap:wrap}
 .pubfoot .pf-brand{display:flex;flex-direction:column;gap:10px;max-width:340px}.pubfoot .pf-brand b{color:var(--tx);font-size:1.35rem;font-family:var(--display);letter-spacing:-.01em}
 .pubfoot .pf-brand span{color:var(--tx2);font-size:1rem;line-height:1.45}
@@ -613,8 +615,14 @@ body.signedout .pubin{display:inline-flex!important}
 .pubfoot h4{margin:0 0 4px;color:var(--tx);font-size:.95rem;font-weight:600}
 .pubfoot .pf-cols a{color:var(--mut)}.pubfoot .pf-cols a:hover{color:var(--ac)}
 .pubfoot .pf-bar{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:18px;border-top:1px solid var(--line);font-size:.8rem}
-.pubfoot .pf-art{display:block;width:100%;height:auto;max-height:300px;margin-top:-6px}
+.pubfoot .pf-art{display:block;width:100%;height:auto;max-height:460px;margin-top:-6px}
 @media(max-width:700px){.pubfoot .pf-cols{gap:32px}}
+.pg .pubfoot{margin-bottom:-90px}
+/* full width: signed in = across the content column, signed out = across the whole window */
+.pubfoot{--pfx:32px;margin-inline:-32px;width:auto}
+body.signedout .pubfoot{--pfx:max(32px,calc((100vw - 1200px)/2));width:100vw;margin-inline:calc(50% - 50vw)}
+body.signedout{overflow-x:clip}
+@media(max-width:1000px){.pubfoot{--pfx:14px;margin-inline:-14px;margin-bottom:-90px}.pg .pubfoot{margin-bottom:-110px}body.signedout .pubfoot{--pfx:18px;margin-inline:calc(50% - 50vw)}}
 .lp .pubfoot{margin-top:-30px}
 #signout[hidden]{display:none!important}
 .lp-realmap{position:relative;width:100%}

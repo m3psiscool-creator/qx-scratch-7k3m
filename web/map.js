@@ -1,7 +1,7 @@
 "use strict";
 // Map: a map's picture with every container on it, one very different icon per kind, each kind switched on and off.
 const KINDS = [["chest", "Chests"], ["rare", "Rare chests"], ["ammo", "Ammo boxes"], ["produce", "Produce boxes"], ["fishing", "Fishing barrels"], ["cash", "Cash registers"]];
-const MP = { key: null, data: null, img: null, z: 1, ox: 0, oy: 0, S: 700, off: new Set(store.get("mapoff", [])) };
+const MP = { key: null, data: null, img: null, z: 1, ox: 0, oy: 0, S: 700, off: new Set(store.get("mapoff", [])), tool: "pan", shape: null, drawing: false };
 
 // Each kind has its own shape and colour, so they stay apart even when only a few pixels wide. `s` = half the icon's size.
 function drawContainer(x, cx, cy, s, kind) {
@@ -56,8 +56,9 @@ async function mapPage(key) {
   const have = KINDS.filter(([k]) => n[k]);
   $("#mpview").innerHTML = `<div class="card"><div class="chips" id="mpkinds">${have.map(([k, l]) => `<button class="chip mp-kind ${MP.off.has(k) ? "" : "on"}" data-k="${k}" aria-pressed="${!MP.off.has(k)}"><img src="${kindIcon(k)}" alt="">${l} <small>${nf(n[k])}</small></button>`).join("")}
       ${have.length ? '<button class="chip" id="mpall">All</button><button class="chip" id="mpnone">None</button>' : ""}</div></div>
-    <div class="card dr-mapcard mp-card"><div class="chips" style="margin-bottom:8px"><button class="chip" id="mpzi" title="Zoom in">＋</button><button class="chip" id="mpzo" title="Zoom out">－</button><button class="chip" id="mpreset">Reset view</button></div>
+    <div class="card dr-mapcard mp-card"><div class="chips" style="margin-bottom:8px"><button class="chip" id="mpzi" title="Zoom in">＋</button><button class="chip" id="mpzo" title="Zoom out">－</button><button class="chip" id="mpreset">Reset view</button><span class="mut" style="margin:0 4px">|</span><button class="chip mp-tool on" data-t="pan">Move</button><button class="chip mp-tool" data-t="box">Draw box</button><button class="chip mp-tool" data-t="free">Draw area</button><button class="chip" id="mpclear">Clear</button></div>
       <div class="dr-canvas"><canvas id="mpc"></canvas></div>
+      <div id="mparea" class="mp-area small" style="margin-top:10px">${d.sites.length ? "Pick Draw box or Draw area, then drag on the map to count what is inside." : ""}</div>
       <div class="small" style="margin-top:8px" id="mphover">${d.sites.length ? "Move over an icon to see what it is." : "No containers are known for this map yet. They are added as tournament replays are read."}</div>
       <div class="small mut" style="margin-top:4px">${esc(d.credit)}</div></div>`;
   const sync = () => { $$(".mp-kind").forEach(b => { const on = !MP.off.has(b.dataset.k); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); store.set("mapoff", [...MP.off]); mapDraw(); };
@@ -65,6 +66,8 @@ async function mapPage(key) {
   if (have.length) { $("#mpall").onclick = () => { MP.off.clear(); sync(); }; $("#mpnone").onclick = () => { KINDS.forEach(([k]) => MP.off.add(k)); sync(); }; }
   $("#mpzi").onclick = () => mapZoom(0.5, 0.5, 1.5); $("#mpzo").onclick = () => mapZoom(0.5, 0.5, 1 / 1.5);
   $("#mpreset").onclick = () => { MP.z = 1; MP.ox = MP.oy = 0; mapDraw(); };
+  $$(".mp-tool").forEach(b => b.onclick = () => { MP.tool = b.dataset.t; $$(".mp-tool").forEach(x => x.classList.toggle("on", x === b)); const c = $("#mpc"); c.style.cursor = MP.tool === "pan" ? "grab" : "crosshair"; });
+  $("#mpclear").onclick = () => { MP.shape = null; mapArea(); mapDraw(); };
   mapBind();
   const im = new Image(); im.onload = () => { if (MP.data === d) { MP.img = warp(im, d.fit); mapDraw(); } }; im.src = d.image;
 }
@@ -89,6 +92,23 @@ function mapDraw() {
       if (sx > -14 && sy > -14 && sx < S + 14 && sy < S + 14) drawContainer(x, sx, sy, kind === "rare" ? s * 1.25 : s, kind);
     }
   }
+  const sh = MP.shape;
+  if (sh && sh.pts.length > 1) {
+    x.beginPath(); sh.pts.forEach(([u, v], i) => { const a = px + u * W, b = py + v * W; i ? x.lineTo(a, b) : x.moveTo(a, b); }); x.closePath();
+    x.fillStyle = "rgba(124,108,255,.16)"; x.fill(); x.lineWidth = 2; x.strokeStyle = "#a89cff"; x.setLineDash(MP.drawing ? [6, 5] : []); x.stroke(); x.setLineDash([]);
+  }
+}
+// the shape in map coordinates (0-1 of the picture): a box is stored as its four corners
+const mapIn = (pts, u, v) => { let ins = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [a, b] = pts[i], [c, d] = pts[j]; if ((b > v) !== (d > v) && u < (c - a) * (v - b) / (d - b) + a) ins = !ins; } return ins; };
+function mapArea() {
+  const el = $("#mparea"); if (!el || !MP.data) return;
+  const sh = MP.shape;
+  if (!sh || sh.pts.length < 3) { el.innerHTML = MP.data.sites.length ? "Pick Draw box or Draw area, then drag on the map to count what is inside." : ""; return; }
+  const n = {}; let tot = 0;
+  for (const p of MP.data.sites) if (mapIn(sh.pts, p.x, p.y)) { n[p.cls] = (n[p.cls] || 0) + 1; tot++; }
+  const rows = KINDS.map(([k, l]) => `<div class="mp-ar"><img src="${kindIcon(k)}" alt="" width="22" height="22"><span>${l}</span><b>${nf(n[k] || 0)}</b></div>`).join("");
+  el.innerHTML = `<div class="mp-arh"><b>Inside your area</b><span class="mut">${nf(tot)} containers</span></div><div class="mp-arg">${rows}</div>
+    <div class="small mut" style="margin-top:6px">Counts include every kind, whether or not it is switched on above. Metal, brick and wood are not in the data: replays do not list harvestable props, only containers.</div>`;
 }
 function mapBind() {
   const c = $("#mpc"); mapSize(); mapDraw(); c.style.cursor = "grab"; c.style.touchAction = "none";
@@ -100,9 +120,18 @@ function mapBind() {
     const el = $("#mphover"); if (!el || !MP.data.sites.length) return;
     el.innerHTML = best ? `<b>${esc((KINDS.find(k => k[0] === best.cls) || ["", best.cls])[1])}</b>${MP.data.rated ? ` · opened early in ${pc(best.rate, 0)} of matches` : ""}` : "Move over an icon to see what it is.";
   };
-  c.onpointerdown = e => { c.setPointerCapture(e.pointerId); const [x, y] = pos(e); drag = { x, y, ox: MP.ox, oy: MP.oy }; };
-  c.onpointermove = e => { const [x, y] = pos(e); if (!drag) return hover(x, y); MP.ox = drag.ox + (x - drag.x) / MP.S; MP.oy = drag.oy + (y - drag.y) / MP.S; mapClamp(); mapDraw(); };
-  c.onpointerup = c.onpointercancel = e => { if (drag) { const [x, y] = pos(e); hover(x, y); } drag = null; };
+  const uv = (x, y) => [clamp((x / MP.S - MP.ox) / MP.z, 0, 1), clamp((y / MP.S - MP.oy) / MP.z, 0, 1)];
+  let draw = null;
+  c.onpointerdown = e => {
+    c.setPointerCapture(e.pointerId); const [x, y] = pos(e);
+    if (MP.tool !== "pan") { const p = uv(x, y); draw = { p0: p }; MP.drawing = true; MP.shape = { pts: [p, p, p, p], free: MP.tool === "free" }; if (MP.tool === "free") MP.shape.pts = [p]; mapDraw(); return; }
+    drag = { x, y, ox: MP.ox, oy: MP.oy };
+  };
+  c.onpointermove = e => {
+    const [x, y] = pos(e);
+    if (draw) { const p = uv(x, y), a = draw.p0; if (MP.shape.free) { const l = MP.shape.pts[MP.shape.pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > .003 / MP.z) MP.shape.pts.push(p); } else MP.shape.pts = [[a[0], a[1]], [p[0], a[1]], [p[0], p[1]], [a[0], p[1]]]; mapDraw(); return; }
+    if (!drag) return hover(x, y); MP.ox = drag.ox + (x - drag.x) / MP.S; MP.oy = drag.oy + (y - drag.y) / MP.S; mapClamp(); mapDraw(); };
+  c.onpointerup = c.onpointercancel = e => { if (draw) { draw = null; MP.drawing = false; if (MP.shape && MP.shape.pts.length < 3) MP.shape = null; mapArea(); mapDraw(); return; } if (drag) { const [x, y] = pos(e); hover(x, y); } drag = null; };
   c.onwheel = e => { e.preventDefault(); const [x, y] = pos(e); mapZoom(x / MP.S, y / MP.S, e.deltaY < 0 ? 1.25 : 0.8); };
 }
 window.addEventListener("resize", () => { if ($("#mpc")) { mapSize(); mapDraw(); } });

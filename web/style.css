@@ -787,3 +787,7 @@ button.inv-opt:hover{background:var(--sf);border-color:var(--ac)}button.inv-opt.
 #tparsed .dr-parsed{margin:12px 0 0;box-shadow:none}
 .dr-parsed .bar{height:8px;border-radius:99px;background:var(--sf3);margin-top:8px;overflow:hidden}
 .dr-parsed .bar div{height:100%;background:var(--ac)}
+
+.mp-arh{display:flex;justify-content:space-between;align-items:baseline;font-size:.95rem;margin-bottom:8px}
+.mp-arg{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.mp-ar{display:flex;align-items:center;gap:10px;background:var(--sf2);border-radius:12px;padding:9px 12px}.mp-ar span{flex:1;color:var(--tx2)}.mp-ar b{font-size:1.15rem;font-variant-numeric:tabular-nums}

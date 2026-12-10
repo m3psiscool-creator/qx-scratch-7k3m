@@ -105,9 +105,9 @@ function landing() {
         <p class="small fl-fine">Free to start. Sign in once with Google. <a href="#/plans" style="margin-left:8px">Pricing</a> <a href="#/how" style="margin-left:8px">See how it works</a></p>
       </div>
       <div class="fl-pins" aria-hidden="true">
-        <div class="fl-pin" style="left:38%;top:74%"><b>1</b><span>Highest qualify rate<em>41% contested</em></span></div>
-        <div class="fl-pin" style="left:62%;top:69%"><b>2</b><span>Busiest spot<em>78% contested</em></span></div>
-        <div class="fl-pin" style="left:50%;top:81%"><b>3</b><span>Quiet landing<em>12% contested</em></span></div>
+        <div class="fl-pin" data-x=".28" data-y=".55"><b>1</b><span>Highest qualify rate<em>41% contested</em></span></div>
+        <div class="fl-pin" data-x=".62" data-y=".45"><b>2</b><span>Busiest spot<em>78% contested</em></span></div>
+        <div class="fl-pin" data-x=".40" data-y=".68"><b>3</b><span>Quiet landing<em>12% contested</em></span></div>
       </div>
       <button class="fl-cue" type="button" id="flcue" aria-label="Scroll down">Scroll<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
       <div class="fl-note">Example map. Real maps come from Epic replays.</div>
@@ -208,8 +208,9 @@ function landingFlow() {
   if (lpFlowOff) { lpFlowOff(); lpFlowOff = null; }
   const wrap = $("#lpflow"); if (!wrap) return;
   const stage = $(".fl-stage", wrap), cv = $("#flc", wrap), dark = $(".fl-dark", wrap), hc = $(".fl-hc", wrap), pins = $(".fl-pins", wrap), cue = $("#flcue", wrap), note = $(".fl-note", wrap), g = $(".fl-g", wrap), gt = $(".fl-gt", wrap), card = $(".fl-card", wrap);
-  const mq = [matchMedia("(prefers-reduced-motion: reduce)"), matchMedia("(max-width: 900px)")];
-  const SP = [[.38, .74, .10, "255,150,110"], [.62, .69, .12, "255,100,80"], [.50, .81, .06, "150,130,255"], [.45, .68, .065, "185,160,255"], [.70, .79, .06, "165,140,255"], [.31, .80, .055, "150,130,255"]];
+  const mq = [matchMedia("(prefers-reduced-motion: reduce)"), matchMedia("(max-width: 900px)")], pinEls = $$(".fl-pin", wrap);
+  // heat spots: x = share of the width, y = share of the map area (the part of the hero under the text), r = share of that area's height
+  const SP = [[.28, .55, .20, "255,150,110"], [.62, .45, .24, "255,100,80"], [.48, .80, .12, "150,130,255"], [.42, .28, .13, "185,160,255"], [.80, .65, .12, "165,140,255"], [.14, .70, .10, "150,130,255"], [.92, .40, .10, "175,150,255"]];
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), ease = t => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t;
   let W = 0, H = 0, anim = false, raf = 0, cur = 0, last = 0;
   const ring = (cx, cy, r, sx, sy, seed) => { const p = []; for (let i = 0; i <= 120; i++) { const a = i / 120 * Math.PI * 2, w = 1 + .16 * Math.sin(a * 3 + seed) + .09 * Math.sin(a * 5 - seed * 1.7) + .05 * Math.sin(a * 9 + seed * 2.3); p.push([cx + Math.cos(a) * r * sx * w, cy + Math.sin(a) * r * sy * w]); } return p; };
@@ -218,29 +219,32 @@ function landingFlow() {
   const draw = (t1, t2, t3) => {
     const x = cv.getContext("2d"); x.clearRect(0, 0, W, H);
     const sr = cv.getBoundingClientRect(), cr = card.getBoundingClientRect(), F = [cr.left - sr.left + cr.width / 2, cr.top - sr.top + cr.height / 2];
-    const cx = W * .5, cy = H * .77, R = Math.min(W * .2, H * .3), land = 1 - t1;
+    // the map area starts under the headline block (so the sign-in button never sits on the picture) and runs off the bottom and both sides
+    const top = Math.min(H * .72, hc.offsetHeight + 18), AH = H - top, my = f => top + f * AH, land = 1 - t1;
+    const cx = W * .5, cy = my(.58), RX = W * .5, RY = AH * .42;
     if (land > .01) {   // the island contracts toward the card while it fades
-      const Rk = R * (1 - .85 * t1), ox = mix(cx, F[0], t1), oy = mix(cy, F[1], t1);
+      const k = 1 - .85 * t1, ox = mix(cx, F[0], t1), oy = mix(cy, F[1], t1);
       x.globalAlpha = Math.pow(land, .7);
-      trace(x, ring(ox, oy, Rk, 2.2, .5, 3)); x.fillStyle = "rgba(70,80,170,.30)"; x.fill(); x.strokeStyle = "rgba(165,155,255,.55)"; x.lineWidth = 1.5; x.stroke();
-      trace(x, ring(ox, oy, Rk * .62, 2.1, .48, 5)); x.strokeStyle = "rgba(165,155,255,.28)"; x.stroke();
-      trace(x, ring(ox, oy, Rk * .3, 2, .46, 7)); x.stroke();
+      trace(x, ring(ox, oy, k, RX, RY, 3)); x.fillStyle = "rgba(70,80,170,.30)"; x.fill(); x.strokeStyle = "rgba(165,155,255,.55)"; x.lineWidth = 1.5; x.stroke();
+      trace(x, ring(ox, oy, k * .62, RX, RY, 5)); x.strokeStyle = "rgba(165,155,255,.28)"; x.stroke();
+      trace(x, ring(ox, oy, k * .3, RX, RY, 7)); x.stroke();
       x.globalAlpha = land;
-      x.setLineDash([3, 9]); x.strokeStyle = "rgba(255,255,255,.45)"; x.lineWidth = 1.3; x.beginPath(); x.moveTo(W * .1, H * .56); x.lineTo(W * .9, H * .95); x.stroke(); x.setLineDash([]);
-      x.strokeStyle = "rgba(120,200,255,.5)"; x.lineWidth = 1.5; x.beginPath(); x.arc(W * .56, H * .77, H * .17, 0, 7); x.stroke();
-      x.fillStyle = "rgba(120,200,255,.85)"; x.font = '500 10px "IBM Plex Mono",ui-monospace,monospace'; x.fillText("STORM CIRCLE", W * .56 + H * .1, H * .77 - H * .14); x.fillStyle = "rgba(255,255,255,.6)"; x.fillText("BUS", W * .1, H * .56 - 8);
+      x.setLineDash([3, 9]); x.strokeStyle = "rgba(255,255,255,.45)"; x.lineWidth = 1.3; x.beginPath(); x.moveTo(W * .03, my(.08)); x.lineTo(W * .97, my(.95)); x.stroke(); x.setLineDash([]);
+      x.strokeStyle = "rgba(120,200,255,.5)"; x.lineWidth = 1.5; x.beginPath(); x.arc(W * .58, cy, AH * .34, 0, 7); x.stroke();
+      x.fillStyle = "rgba(120,200,255,.85)"; x.font = '500 10px "IBM Plex Mono",ui-monospace,monospace'; x.fillText("STORM CIRCLE", W * .58 + AH * .14, cy - AH * .3); x.fillStyle = "rgba(255,255,255,.6)"; x.fillText("BUS", W * .03, my(.08) - 8);
       x.globalAlpha = 1;
     }
     SP.forEach(([sx, sy, r, col], i) => {   // heat spots leave one after another and run into the card
-      const e = ease(clamp(t1 * 1.25 - i * .04)), px = mix(sx * W, F[0], e), py = mix(sy * H, F[1], e), rad = H * r * 1.6 * mix(1, .4, e), a = mix(.8, .55, e) * (1 - t3);
+      const e = ease(clamp(t1 * 1.25 - i * .04)), px = mix(sx * W, F[0], e), py = mix(my(sy), F[1], e), rad = AH * r * 1.7 * mix(1, .4, e), a = mix(.8, .55, e) * (1 - t3);
       if (a <= .01) return;
       const gr = x.createRadialGradient(px, py, 0, px, py, rad); gr.addColorStop(0, `rgba(${col},${a})`); gr.addColorStop(1, `rgba(${col},0)`); x.fillStyle = gr; x.fillRect(px - rad, py - rad, rad * 2, rad * 2);
       if (t2 > 0) {
-        const ox = sx * W, oy = sy * H, qx = mix(ox, F[0], .2), qy = Math.min(oy, F[1]) - H * .14;
+        const ox = sx * W, oy = my(sy), qx = mix(ox, F[0], .2), qy = Math.min(oy, F[1]) - H * .14;
         x.strokeStyle = `rgba(139,125,255,${.28 * t2 * (1 - t3 * .8)})`; x.lineWidth = 1.2; x.beginPath(); x.moveTo(ox, oy); x.quadraticCurveTo(qx, qy, F[0], F[1]); x.stroke();
         for (let j = 0; j < 10; j++) { const u = clamp(t2 * 1.7 - j * .075); if (u <= 0 || u >= 1) continue; const bx = (1 - u) * (1 - u) * ox + 2 * (1 - u) * u * qx + u * u * F[0], by = (1 - u) * (1 - u) * oy + 2 * (1 - u) * u * qy + u * u * F[1]; x.fillStyle = `rgba(${col},${.85 * (1 - t3)})`; x.beginPath(); x.arc(bx, by, 2.3 - u, 0, 7); x.fill(); }
       }
     });
+    pinEls.forEach(p => { p.style.left = (+p.dataset.x * W) + "px"; p.style.top = my(+p.dataset.y) + "px"; p.style.display = AH < 170 ? "none" : ""; });
     if (t2 > 0 && t3 < 1) { const gr = x.createRadialGradient(F[0], F[1], 0, F[0], F[1], 240); gr.addColorStop(0, `rgba(139,125,255,${.4 * t2 * (1 - t3)})`); gr.addColorStop(1, "rgba(139,125,255,0)"); x.fillStyle = gr; x.fillRect(F[0] - 240, F[1] - 240, 480, 480); }
   };
   const target = () => { const r = wrap.getBoundingClientRect(), span = r.height - stage.offsetHeight, top = $(".top").offsetHeight; return span > 0 ? clamp((top - r.top) / span) : 0; };
@@ -271,7 +275,9 @@ function landingFlow() {
   const off = () => { removeEventListener("scroll", ask); removeEventListener("resize", ask); mq.forEach(m => m.removeEventListener("change", ask)); if (raf) cancelAnimationFrame(raf); };
   cue.onclick = () => window.scrollBy({ top: stage.offsetHeight * 1.1, behavior: "smooth" });
   addEventListener("scroll", ask, { passive: true }); addEventListener("resize", ask); mq.forEach(m => m.addEventListener("change", ask));
-  lpFlowOff = off; size(); ask();
+  let ro = null; if ("ResizeObserver" in window) { ro = new ResizeObserver(ask); ro.observe(hc); }   // the sign-in button loads late and changes the text block height
+  const off2 = off; lpFlowOff = () => { off2(); if (ro) ro.disconnect(); };
+  size(); ask();
 }
 
 function landingScenarios() {

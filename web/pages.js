@@ -17,9 +17,35 @@ const FAQ = [
 
 const faqBlock = (items = FAQ) => `<div class="faq">${items.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join("")}</div>`;
 
-const pubFoot = () => `<footer class="pubfoot"><div class="pf-brand"><b>FNCS Lab</b><span>Cutoff predictions, drop spots and rotations for Fortnite tournaments.</span></div>
-  <nav aria-label="Site"><a href="/plans">Pricing</a><a href="/about">About</a><a href="/how">How it works</a><a href="/faq">FAQ</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
-  <p>Unofficial fan site, not affiliated with Epic Games. Predictions are estimates, not guarantees.</p></footer>`;
+// Footer art: contour lines of an island with a glide path dropping onto it (drawn in code, follows the theme accent)
+const footArt = () => {
+  const cx = 600, cy = 250, rings = [];
+  for (let k = 1; k <= 13; k++) {
+    const r0 = k * 21, pts = [];
+    for (let i = 0; i <= 72; i++) {
+      const a = i / 72 * Math.PI * 2;
+      const w = 1 + .16 * Math.sin(a * 3 + k * .35) + .09 * Math.sin(a * 5 - k * .5) + .05 * Math.sin(a * 9 + k);
+      pts.push([cx + Math.cos(a) * r0 * 2.35 * w, cy + Math.sin(a) * r0 * .78 * w]);
+    }
+    rings.push(`<path d="M${pts.map(p => p[0].toFixed(1) + " " + p[1].toFixed(1)).join("L")}Z" style="opacity:${(.16 + k * .055).toFixed(2)}"/>`);
+  }
+  return `<svg class="pf-art" viewBox="0 0 1200 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs><linearGradient id="pfg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--bg)"/><stop offset="1" stop-color="var(--bg)" stop-opacity="0"/></linearGradient></defs>
+    <g fill="none" stroke="var(--ac)" stroke-width="1.4">${rings.join("")}</g>
+    <path d="M150 20 Q420 -20 760 215" fill="none" stroke="var(--tx2)" stroke-width="1.4" stroke-dasharray="3 7" opacity=".7"/>
+    <circle cx="150" cy="20" r="4" fill="var(--tx2)"/><circle cx="760" cy="215" r="6" fill="var(--ac)"/><circle cx="760" cy="215" r="14" fill="none" stroke="var(--ac)" opacity=".6"/>
+    <rect width="1200" height="120" fill="url(#pfg)"/></svg>`;
+};
+
+const pubFoot = () => `<footer class="pubfoot"><div class="pf-top">
+  <div class="pf-brand"><b>FNCS Lab</b><span>Cutoff predictions, drop spots and rotations for Fortnite tournaments.</span></div>
+  <nav class="pf-cols" aria-label="Site">
+    <div><h4>Product</h4><a href="/plans">Pricing</a><a href="/how">How it works</a><a href="/faq">FAQ</a></div>
+    <div><h4>Company</h4><a href="/about">About</a><a href="/contact">Contact</a></div>
+    <div><h4>Legal</h4><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  </nav></div>
+  <div class="pf-bar"><span>Unofficial fan site, not affiliated with Epic Games. Predictions are estimates, not guarantees.</span><span>FNCS Lab ©${new Date().getFullYear()}. All Rights Reserved</span></div>
+  ${footArt()}</footer>`;
 
 const cta = () => sessionOk() ? "" : `<section class="pg-cta"><h2>Try it on your next cup</h2><p>Sign in with Google and start free.</p><div class="gslot" style="display:flex;justify-content:center;margin-top:18px"></div><p class="small" id="lp-msg" style="margin-top:10px;color:var(--bad)"></p></section>`;
 

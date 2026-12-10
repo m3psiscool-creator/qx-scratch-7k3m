@@ -202,13 +202,13 @@ function landing() {
 
 // Hero: the Dropspots map (dark) folds into one point that opens into the prediction card (soft).
 // Page scroll sets the target; the picture eases toward it (damped), so a flick of the wheel still moves smoothly.
-// Small screens and reduced motion get the plain stacked layout.
+// Small screens get the plain stacked layout. Reduced motion keeps the scroll-driven picture (it only moves when the visitor scrolls) but without easing; Windows turns it on whenever "Animation effects" is off.
 let lpFlowOff = null;
 function landingFlow() {
   if (lpFlowOff) { lpFlowOff(); lpFlowOff = null; }
   const wrap = $("#lpflow"); if (!wrap) return;
   const stage = $(".fl-stage", wrap), cv = $("#flc", wrap), dark = $(".fl-dark", wrap), hc = $(".fl-hc", wrap), pins = $(".fl-pins", wrap), cue = $("#flcue", wrap), note = $(".fl-note", wrap), g = $(".fl-g", wrap), gt = $(".fl-gt", wrap), card = $(".fl-card", wrap);
-  const mq = [matchMedia("(prefers-reduced-motion: reduce)"), matchMedia("(max-width: 900px)")], pinEls = $$(".fl-pin", wrap);
+  const rm = matchMedia("(prefers-reduced-motion: reduce)"), mq = [matchMedia("(max-width: 900px)")], pinEls = $$(".fl-pin", wrap);
   // heat spots: x = share of the width, y = share of the map area (the part of the hero under the text), r = share of that area's height
   const SP = [[.30, .42, .22, "255,150,110"], [.66, .36, .24, "255,100,80"], [.44, .78, .17, "150,130,255"], [.70, .74, .17, "255,110,90"], [.14, .60, .15, "150,130,255"], [.86, .58, .15, "165,140,255"], [.52, .22, .13, "175,150,255"]];
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), ease = t => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t;
@@ -267,7 +267,7 @@ function landingFlow() {
     anim = !mq.some(m => m.matches); wrap.classList.toggle("static", !anim);
     const r = cv.getBoundingClientRect(); if (r.width !== W || r.height !== H) size();
     const t = anim ? target() : 0, dt = last ? Math.min(60, ts - last) : 16; last = ts;
-    cur += (t - cur) * (1 - Math.exp(-dt / 130));   // damped follow
+    cur = rm.matches ? t : cur + (t - cur) * (1 - Math.exp(-dt / 130));   // damped follow (none with reduced motion: the picture then just follows the scroll bar)
     if (Math.abs(t - cur) < .0008) cur = t;
     paint(cur);
     if (cur !== t) raf = requestAnimationFrame(frame); else last = 0;

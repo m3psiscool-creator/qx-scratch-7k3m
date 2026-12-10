@@ -44,7 +44,7 @@ const pubFoot = () => `<footer class="pubfoot"><div class="pf-top">
     <div><h4>Company</h4><a href="/about">About</a><a href="/contact">Contact</a></div>
     <div><h4>Legal</h4><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
   </nav></div>
-  <div class="pf-bar"><span>Unofficial fan site, not affiliated with Epic Games. Predictions are estimates, not guarantees.</span><span>FNCS Lab ©${new Date().getFullYear()}. All Rights Reserved</span></div>
+  <div class="pf-bar"><span>Unofficial fan site, not affiliated with Epic Games.</span><span>FNCS Lab ©${new Date().getFullYear()}. All Rights Reserved</span></div>
   ${footArt()}</footer>`;
 
 const cta = () => sessionOk() ? "" : `<section class="pg-cta"><h2>Try it on your next cup</h2><p>Sign in with Google and start free.</p><div class="gslot" style="display:flex;justify-content:center;margin-top:18px"></div><p class="small" id="lp-msg" style="margin-top:10px;color:var(--bad)"></p></section>`;

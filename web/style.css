@@ -619,8 +619,8 @@ body.signedout .pubin{display:inline-flex!important}
 @media(max-width:700px){.pubfoot .pf-cols{gap:32px}}
 .pg .pubfoot{margin-bottom:-90px}
 /* full width: signed in = across the content column, signed out = across the whole window */
-.pubfoot{--pfx:32px;margin-inline:-32px;width:auto}
-body.signedout .pubfoot{--pfx:max(32px,calc((100vw - 1200px)/2));width:100vw;margin-inline:calc(50% - 50vw)}
+.pubfoot{--pfx:32px;margin-inline:-32px;width:auto;max-width:none;padding-bottom:0}
+body.signedout .pubfoot{--pfx:max(32px,calc((100vw - 1200px)/2));margin-inline:calc(50% - 50vw)}
 body.signedout{overflow-x:clip}
 @media(max-width:1000px){.pubfoot{--pfx:14px;margin-inline:-14px;margin-bottom:-90px}.pg .pubfoot{margin-bottom:-110px}body.signedout .pubfoot{--pfx:18px;margin-inline:calc(50% - 50vw)}}
 .lp .pubfoot{margin-top:-30px}

@@ -139,6 +139,26 @@ class Squads(unittest.TestCase):
             party.handle("create", "", {}, {})
         self.assertEqual(party.handle("create", cookie("h"), {}, {})["host"], True)
 
+    def test_room_sharing_choices(self):
+        code = party.create("h", share_bus=False, share_drops=True)["code"]
+        self.verified("a")
+        party.join("a", code)
+        s = party.mark("a", code, {"target": {"x": 1, "y": 2}, "bus": [{"x": 0, "y": 0}, {"x": 5, "y": 5}]})
+        self.assertEqual(s["bus"], [])   # the bus is not shared
+        self.assertEqual(party.state("h", code)["members"][1]["target"], {"x": 1.0, "y": 2.0})
+        party.settings("h", code, {"share_drops": False, "share_bus": True})
+        party.mark("a", code, {"target": {"x": 3, "y": 4}, "bus": [{"x": 0, "y": 0}, {"x": 5, "y": 5}]})
+        s = party.state("h", code)
+        self.assertEqual(len(s["bus"]), 2)
+        self.assertTrue(all(m["target"] is None for m in s["members"]))   # drops hidden from others
+        self.assertEqual(party.state("a", code)["members"][1]["target"], None)
+        with self.assertRaises(PermissionError):
+            party.settings("a", code, {"share_bus": False})
+
+    def test_room_lasts_four_hours(self):
+        s = party.create("h")
+        self.assertAlmostEqual(s["exp"] - time.time(), 4 * 3600, delta=5)
+
     def test_free_access_flag(self):
         with mock.patch.object(droplab.storage, "kv_get", lambda k: self.kv.get(k)):
             self.assertTrue(droplab.allowed({"sub": "h", "email": "host@x.com", "via": "google"}))

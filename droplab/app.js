@@ -456,6 +456,7 @@
   // ---- squad: up to four players share one bus route and each marks their own landing spot ----
   // The squads live on fncslab.com; this site's middleware forwards /api/party/* with the sign-in cookie.
   const PKEY = 'droplab.party', SITE = 'https://fncslab.com/';
+  const newOpts = { bus: true, drops: true };
   let party = null, pollT = null, pushT = null, pushing = false, remote = false, sentBus = '[]', squadF = [], squadMsg = '';
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const busKey = (b) => JSON.stringify(b.map((p) => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]));
@@ -482,7 +483,7 @@
     const r = await sq('join', { code });
     if (r.error) {
       forget();
-      squadMsg = r.need === 'discord' ? `Connect Discord to join this squad: <a href="${SITE}#/join/${esc(code)}">open the invite link</a>.` : esc(r.error);
+      squadMsg = r.need === 'discord' ? `Connect Discord to join this room: <a href="${SITE}#/join/${esc(code)}">open the invite link</a>.` : esc(r.error);
       return renderSquad();
     }
     enter(r);
@@ -491,8 +492,8 @@
     party = s; squadMsg = '';
     try { localStorage.setItem(PKEY, s.code); } catch (e) { /* storage blocked */ }
     const mine = s.members.find((m) => m.id === s.me);
-    if (s.bus.length === 2) bus = s.bus.map((p) => ({ ...p }));   // a squad that already has a route keeps it
-    if (mine && mine.target) target = { ...mine.target };
+    if (s.share_bus && s.bus.length === 2) bus = s.bus.map((p) => ({ ...p }));   // a room that already has a route keeps it
+    if (s.share_drops && mine && mine.target) target = { ...mine.target };
     sentBus = busKey(s.bus);
     remote = true; solve(); remote = false;
     queuePush();   // whatever you had drawn before joining goes to the others
@@ -503,7 +504,7 @@
     squadF = [];
     if (!party) return;
     for (const mem of party.members) {
-      if (mem.id === party.me || !mem.target) continue;
+      if (mem.id === party.me || !mem.target || !party.share_bus) continue;
       squadF.push({ id: mem.id, f: bus.length === 2 ? Droplab.withBus(surface, bus[0], bus[1], mem.target, { manual: true }) : null });
     }
   }
@@ -511,8 +512,9 @@
   async function flush() {
     pushT = null;
     if (!party) return;
-    const body = { code: party.code, target };
-    if (bus.length !== 1 && busKey(bus) !== sentBus) body.bus = bus;
+    const body = { code: party.code };
+    if (party.share_drops) body.target = target;
+    if (party.share_bus && bus.length !== 1 && busKey(bus) !== sentBus) body.bus = bus;
     pushing = true;
     const sent = body.bus ? busKey(bus) : sentBus;
     const r = await sq('mark', body);
@@ -535,7 +537,7 @@
   function merge(s) {
     party = s;
     const theirs = busKey(s.bus);
-    if (!pushT && !pushing && !drag && bus.length !== 1 && theirs !== busKey(bus)) {
+    if (party.share_bus && !pushT && !pushing && !drag && bus.length !== 1 && theirs !== busKey(bus)) {
       bus = s.bus.map((p) => ({ ...p })); sentBus = theirs;
       remote = true; solve(); remote = false;
     } else { squadSolve(); renderSquad(); draw(); }
@@ -552,24 +554,37 @@
   function renderSquad() {
     const el = $('squad'); if (!el) return;
     const msg = squadMsg ? `<p class="sq-msg">${squadMsg}</p>` : '';
+    const opt = (id, label, on, off) => `<label class="opt"><input type="checkbox" id="${id}"${on ? ' checked' : ''}${off ? ' disabled' : ''}><span class="track"></span>${label}</label>`;
     if (!party) {
-      el.innerHTML = `<div class="sq-off"><div><b>Squad</b><span>Plan together on one bus route.</span></div><button id="sq-new">Start a squad</button></div>${msg}`;
+      el.innerHTML = `<div class="sq-off"><div><b>Room</b><span>Plan with teammates. Lasts 4 hours.</span></div><button id="sq-new">Start a room</button></div>`
+        + `<div class="sq-opts">${opt('o-bus', 'Share bus route', newOpts.bus)}${opt('o-drops', 'Share landing spots', newOpts.drops)}</div>${msg}`;
       return;
     }
     const link = `${SITE}#/join/${party.code}`;
+    const left = Math.max(0, party.exp - Date.now() / 1000), time = left >= 3600 ? `${Math.floor(left / 3600)} h ${Math.floor(left % 3600 / 60)} min` : `${Math.max(1, Math.ceil(left / 60))} min`;
     const rows = party.members.map((mem) => {
       const you = mem.id === party.me, f = you ? flights[0] : (squadF.find((x) => x.id === mem.id) || {}).f, spot = you ? target : mem.target;
-      const info = f ? `${heading(f.from, f.to)}° · ${f.total.toFixed(1)} s` : !spot ? 'No landing spot yet' : bus.length === 2 ? 'Out of reach' : 'Waiting for the bus route';
-      return `<li${spot ? ' data-go="' + esc(mem.id) + '"' : ''}><i style="background:${esc(mem.color)}"></i><span>${esc(mem.name)}${you ? '<em>you</em>' : ''}${mem.host ? '<em>host</em>' : ''}</span><span class="inf">${info}</span>${party.host && !you ? `<button class="x" data-kick="${esc(mem.id)}" title="Remove from squad">✕</button>` : '<span></span>'}</li>`;
+      const info = !party.share_drops && !you ? '' : f ? `${heading(f.from, f.to)}° · ${f.total.toFixed(1)} s` : !spot ? 'No landing spot yet' : !party.share_bus && !you ? 'Landing spot shared' : bus.length === 2 ? 'Out of reach' : 'Waiting for the bus route';
+      return `<li${spot && (you || party.share_drops) ? ' data-go="' + esc(mem.id) + '"' : ''}><i style="background:${esc(mem.color)}"></i><span>${esc(mem.name)}${you ? '<em>you</em>' : ''}${mem.host ? '<em>host</em>' : ''}</span><span class="inf">${info}</span>${party.host && !you ? `<button class="x" data-kick="${esc(mem.id)}" title="Remove from room">✕</button>` : '<span></span>'}</li>`;
     }).join('');
-    el.innerHTML = `<div class="sq-on"><div class="sq-h"><b>Squad</b><span>${party.members.length} of ${party.max} players</span><button id="sq-leave" class="ghost">${party.host ? 'End squad' : 'Leave'}</button></div>`
-      + `<ul class="sq-list">${rows}</ul><div class="sq-link"><input id="sq-url" readonly value="${esc(link)}" aria-label="Invite link"><button id="sq-copy">Copy invite</button></div>`
-      + `<p class="sq-note">Teammates sign in with Google and connect a Discord account that is 30+ days old. Everyone marks their own landing spot; the bus route is shared.</p></div>${msg}`;
+    const shares = party.host ? `<div class="sq-opts">${opt('o-bus', 'Share bus route', party.share_bus)}${opt('o-drops', 'Share landing spots', party.share_drops)}</div>`
+      : `<p class="sq-note">This room shares: ${[party.share_bus && 'the bus route', party.share_drops && 'landing spots'].filter(Boolean).join(' and ') || 'nothing, only who is here'}.</p>`;
+    el.innerHTML = `<div class="sq-on"><div class="sq-h"><b>Room</b><span>${party.members.length} of ${party.max} players · deletes in ${time}</span><button id="sq-leave" class="ghost">${party.host ? 'Delete room' : 'Leave'}</button></div>`
+      + `<ul class="sq-list">${rows}</ul>${shares}<div class="sq-link"><input id="sq-url" readonly value="${esc(link)}" aria-label="Invite link"><button id="sq-copy">Copy invite</button></div>`
+      + `<p class="sq-note">Invitees sign in with Google, connect a Discord account that is 30+ days old, and get Droplab for 4 hours, until the room is deleted.</p></div>${msg}`;
   }
   $('squad').addEventListener('click', async (e) => {
     const t = e.target;
+    if (t.id === 'o-bus' || t.id === 'o-drops') {
+      const key = t.id === 'o-bus' ? 'bus' : 'drops';
+      if (!party) { newOpts[key] = t.checked; return; }
+      const r = await sq('settings', { code: party.code, ['share_' + key]: t.checked });
+      if (fatal(r)) return lost(r.error);
+      if (!r.error) { merge(r); queuePush(); }
+      return;
+    }
     if (t.id === 'sq-new') {
-      t.disabled = true; const r = await sq('create', {});
+      t.disabled = true; const r = await sq('create', { share_bus: newOpts.bus, share_drops: newOpts.drops });
       if (r.error) { squadMsg = esc(r.error); return renderSquad(); }
       enter(r);
     } else if (t.id === 'sq-leave') {

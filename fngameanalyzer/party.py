@@ -1,4 +1,5 @@
-"""Droplab squads: up to MAX_MEMBERS people plan their drops together on one shared bus route.
+"""Droplab rooms: up to MAX_MEMBERS people plan their drops together. The host chooses what the room shares: the bus route
+and/or everyone's landing spots. A room (and every invitee's Droplab pass) lasts 4 hours, then it is deleted.
 
 The host (someone with Droplab access) makes a squad and shares its link. Teammates sign in with Google and must have
 connected a Discord account (30+ days old, see discordid.py); they then get a Droplab pass that lasts only as long as the
@@ -17,7 +18,7 @@ import time
 from . import droplab, paywall, storage
 
 MAX_MEMBERS = 4
-TTL = 8 * 3600
+TTL = 4 * 3600
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # no 0/O/1/I
 COLORS = ["#fb923c", "#a3e635", "#f472b6", "#2dd4bf"]
 LIMIT = 1_000_000   # world coordinates are well inside this
@@ -74,7 +75,7 @@ _memo = {}
 def _load(code):
     code = str(code or "").strip().upper()
     if not code or len(code) > 12 or any(c not in ALPHABET for c in code):
-        raise ValueError("That squad code is not valid.")
+        raise ValueError("That room code is not valid.")
     hit = _memo.get(code)
     if hit and time.time() - hit[0] < 1.5:
         s = hit[1]
@@ -82,7 +83,7 @@ def _load(code):
         s = storage.kv_get(KEY + code)
         _memo[code] = (time.time(), s)
     if not s or s.get("ended") or s.get("exp", 0) < time.time():
-        raise ValueError("That squad has ended or the code is wrong.")
+        raise ValueError("That room has ended or the code is wrong.")
     return s
 
 
@@ -112,13 +113,16 @@ def _point(p):
 
 def _view(s, sub, code):
     me = _mid(sub)
-    return {"code": code, "rev": s["rev"], "exp": s["exp"], "me": me, "host": s["host"] == sub, "max": MAX_MEMBERS, "bus": s.get("bus", []), "bus_by": s.get("bus_by", ""),
-            "members": [{"id": _mid(k), "name": m["name"], "color": m["color"], "target": m.get("target"), "host": k == s["host"]} for k, m in s["members"].items()]}
+    sb, sd = s.get("share_bus", True), s.get("share_drops", True)
+    return {"code": code, "rev": s["rev"], "exp": s["exp"], "me": me, "host": s["host"] == sub, "max": MAX_MEMBERS, "share_bus": sb, "share_drops": sd,
+            "bus": s.get("bus", []) if sb else [], "bus_by": s.get("bus_by", "") if sb else "",
+            "members": [{"id": _mid(k), "name": m["name"], "color": m["color"], "target": m.get("target") if sd or k == sub else None, "host": k == s["host"]}
+                        for k, m in s["members"].items()]}
 
 
-def create(sub):
+def create(sub, share_bus=True, share_drops=True):
     if not _may_host(sub):
-        raise PermissionError("Only accounts with Droplab access can start a squad.")
+        raise PermissionError("Only accounts with Droplab access can start a room.")
     now = int(time.time())
     for _ in range(8):
         code = "".join(secrets.choice(ALPHABET) for _ in range(6))
@@ -126,7 +130,7 @@ def create(sub):
             break
     else:
         raise ValueError("Try again.")
-    s = {"code": code, "host": sub, "created": now, "exp": now + TTL, "rev": 1, "bus": [],
+    s = {"code": code, "host": sub, "created": now, "exp": now + TTL, "rev": 1, "bus": [], "share_bus": bool(share_bus), "share_drops": bool(share_drops),
          "members": {sub: {"name": _first(sub), "color": COLORS[0], "joined": now}}}
     storage.kv_set(KEY + code, s)
     return _view(s, sub, code)
@@ -140,9 +144,9 @@ def join(sub, code):
         if sub in s["members"]:
             return
         if not paywall.account(sub).get("discord"):
-            raise NeedDiscord("Connect your Discord account to join a squad.")
+            raise NeedDiscord("Connect your Discord account to join a room.")
         if len(s["members"]) >= MAX_MEMBERS:
-            raise ValueError(f"This squad is full ({MAX_MEMBERS} players).")
+            raise ValueError(f"This room is full ({MAX_MEMBERS} players).")
         used = {m["color"] for m in s["members"].values()}
         s["members"][sub] = {"name": _first(sub), "color": next((c for c in COLORS if c not in used), COLORS[0]), "joined": int(time.time())}
     _change(code, add)
@@ -152,7 +156,7 @@ def join(sub, code):
 def state(sub, code, since=None):
     s = _load(code)
     if sub not in s["members"]:
-        raise PermissionError("You are not in this squad.")
+        raise PermissionError("You are not in this room.")
     if since is not None and int(since) == s["rev"]:
         return {"same": True, "rev": s["rev"]}
     return _view(s, sub, str(code).strip().upper())
@@ -162,16 +166,34 @@ def mark(sub, code, body):
     """body: {target: point|null (own landing spot), bus: [point, point]|[] (shared route), both optional}."""
     def apply(s):
         if sub not in s["members"]:
-            raise PermissionError("You are not in this squad.")
-        if "target" in body:
+            raise PermissionError("You are not in this room.")
+        if "target" in body and s.get("share_drops", True):
             s["members"][sub]["target"] = _point(body["target"])
-        if "bus" in body:
+        if "bus" in body and s.get("share_bus", True):
             bus = body["bus"] or []
             if not isinstance(bus, list) or len(bus) not in (0, 2):
                 raise ValueError("The bus route needs two points.")
             bus = [_point(p) for p in bus]
             if bus != s.get("bus", []):
                 s["bus"], s["bus_by"] = bus, _mid(sub)
+    _change(code, apply)
+    return state(sub, code)
+
+
+def settings(sub, code, body):
+    """Host only: what the room shares. Turning something off erases it from the room."""
+    def apply(s):
+        if s["host"] != sub:
+            raise PermissionError("Only the host can change what the room shares.")
+        if "share_bus" in body:
+            s["share_bus"] = bool(body["share_bus"])
+            if not s["share_bus"]:
+                s["bus"], s["bus_by"] = [], ""
+        if "share_drops" in body:
+            s["share_drops"] = bool(body["share_drops"])
+            if not s["share_drops"]:
+                for m in s["members"].values():
+                    m["target"] = None
     _change(code, apply)
     return state(sub, code)
 
@@ -211,7 +233,9 @@ def handle(action, token, query, body):
         raise PermissionError("Your Droplab session ended. Open Droplab again.")
     code = body.get("code") or query.get("code")
     if action == "create":
-        return create(sub)
+        return create(sub, body.get("share_bus", True), body.get("share_drops", True))
+    if action == "settings":
+        return settings(sub, code, body)
     if action == "state":
         return state(sub, code, query.get("since"))
     if action == "join":

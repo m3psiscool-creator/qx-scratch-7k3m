@@ -48,7 +48,7 @@ async function party(request, url, token) {
     });
     return new Response(await r.text(), { status: r.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
   } catch (e) {
-    return new Response(JSON.stringify({ error: 'The squad could not be reached. Try again.' }), { status: 502, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+    return new Response(JSON.stringify({ error: 'The room could not be reached. Try again.' }), { status: 502, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
   }
 }
 

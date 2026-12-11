@@ -314,15 +314,28 @@
     if (k.cut) steps.push(['cut', COLORS.cut, 'Cut the glider', `Let the glider open fully, then cut it as soon as you can (about 1.5 seconds after it is out): press the glider button when you are <b>${m(k.cut.above)}</b> above the ground, ${away(k.cut)}. Keep your heading and fall; the game forces the glider out again about 15 m above the ground and you land on your marker.`]);
     return `<h2>How to fly this drop</h2><p class="sum">You touch down about <b>${f.total.toFixed(1)} s</b> after <b>Bus in</b>, ${m(f.D)} from where you jump. Click a step to see it on the map.</p>${list(steps)}`;
   }
+  // The default panel is just three things: the compass angle, where to look, and the total glide
+  // time. Everything else (jump timing, step-by-step, side view) sits behind "Advanced options".
+  let advanced = false;
+  try { advanced = localStorage.getItem('droplab-advanced') === '1'; } catch (e) { /* storage blocked */ }
+  function summary(f) {
+    const h = heading(f.from, f.to), [dive, how] = diveWords(f);
+    const cell = (label, big, small) => `<div class="stat"><span class="stat-l">${label}</span><b class="stat-v">${big}</b><span class="stat-s">${small}</span></div>`;
+    return '<h2>Your drop</h2><div class="stats">'
+      + cell('Angle', `${h}°`, facing(h))
+      + cell('Where to look', dive, how)
+      + cell('Total glide time', `${f.total.toFixed(1)} s`, `${m(f.D)} from the jump`)
+      + `</div><label class="adv"><input type="checkbox" id="adv"${advanced ? ' checked' : ''}> Advanced options</label>`;
+  }
   function render() {
     const f = flights[0];
     let html;
     if (f) {
-      html = guide(f);
+      html = summary(f) + (advanced ? guide(f) : '');
       if (surface(target.x, target.y) <= 0) html += '<p class="warn">The target is in the water.</p>';
     } else html = (target && bus.length === 2 ? '<p class="warn">That target cannot be reached from this bus route. Move the target or redraw the bus.</p>' : '') + intro();
     $('result').innerHTML = html;
-    $('extra').hidden = !f;
+    $('extra').hidden = !(f && advanced);
     drawProfile(); draw();
   }
   function hint() {
@@ -422,6 +435,13 @@
   profile.addEventListener('pointerdown', scrubFrom);
   profile.addEventListener('pointermove', scrubFrom);
   profile.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { inspect(null); draw(); } });
+
+  $('result').addEventListener('change', (e) => {
+    if (e.target.id !== 'adv') return;
+    advanced = e.target.checked;
+    try { localStorage.setItem('droplab-advanced', advanced ? '1' : '0'); } catch (err) { /* storage blocked */ }
+    render();
+  });
 
   // a step in the list shows its place on the map
   $('result').addEventListener('click', (e) => {

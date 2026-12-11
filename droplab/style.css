@@ -57,3 +57,10 @@ button:hover { border-color:var(--violet); }
   #panel { left:0; right:0; top:auto; bottom:0; width:auto; max-height:44%; border-radius:14px 14px 0 0; }
 }
 
+.stats { display:grid; gap:8px; margin-bottom:10px; }
+.stat { display:grid; grid-template-columns:1fr auto; column-gap:12px; align-items:baseline; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:rgba(255,255,255,.03); }
+.stat-l { grid-column:1 / -1; font-size:12px; color:#a7a3bf; text-transform:uppercase; letter-spacing:.06em; }
+.stat-v { font-size:24px; color:#e9e7f5; }
+.stat-s { font-size:13px; color:#a7a3bf; text-align:right; }
+.adv { display:flex; align-items:center; gap:8px; font-size:14px; color:#a7a3bf; cursor:pointer; margin:4px 0 12px; }
+.adv input { accent-color:#a78bfa; width:16px; height:16px; }

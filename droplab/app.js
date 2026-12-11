@@ -319,7 +319,6 @@
   // The default panel is just three things: the compass angle, where to look, and the total glide
   // time. Everything else (jump timing, step-by-step, side view) sits behind "Advanced options".
   let advanced = false;
-  try { advanced = localStorage.getItem('droplab-advanced') === '1'; } catch (e) { /* storage blocked */ }
   function summary(f) {
     const h = heading(f.from, f.to), [dive, how] = diveWords(f);
     const dial = `<svg class="dial" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18"/><path style="transform:rotate(${h}deg)" d="M20 5 L27 26 L20 21 L13 26Z"/></svg>`;
@@ -442,7 +441,6 @@
   $('result').addEventListener('change', (e) => {
     if (e.target.id !== 'adv') return;
     advanced = e.target.checked;
-    try { localStorage.setItem('droplab-advanced', advanced ? '1' : '0'); } catch (err) { /* storage blocked */ }
     render();
   });
 

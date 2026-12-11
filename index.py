@@ -11,7 +11,7 @@ from fastapi import FastAPI, Header, Request
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from fngameanalyzer import alerts, art, auth, billing, signin, collector, config, discordid, droplab, drops, insights, livegames, me, paywall, referral, service, storage, strategy, tracks
+from fngameanalyzer import alerts, art, auth, billing, signin, collector, config, discordid, droplab, drops, party, insights, livegames, me, paywall, referral, service, storage, strategy, tracks
 
 app = FastAPI()
 
@@ -232,6 +232,38 @@ def droplab_ticket(authorization: str = Header(default="")):
         return {"ticket": droplab.ticket(u, end=end), "url": droplab.URL}
     except Exception as e:
         return _err(e)
+
+
+@app.post("/api/party/ticket")
+async def party_ticket(req: Request):
+    """Join a squad from its link: a Droplab pass for teammates, who must have connected Discord."""
+    if not req.state.user:
+        return _err("Sign in required.", 401)
+    try:
+        return party.ticket(req.state.user, (await req.json()).get("code"))
+    except party.NeedDiscord as e:
+        return {"error": str(e), "need": "discord"}
+    except (ValueError, PermissionError) as e:
+        return _err(e)
+    except Exception:
+        return _err("Something went wrong. Try again.")
+
+
+@app.api_route("/api/public/party/{action}", methods=["GET", "POST"])
+async def party_api(action: str, req: Request, x_droplab_cookie: str = Header(default="")):
+    """Squad calls from droplab.fncslab.com (forwarded by its middleware with the visitor's Droplab cookie, checked here)."""
+    try:
+        body = await req.json() if req.method == "POST" else {}
+        out = party.handle(action, x_droplab_cookie, dict(req.query_params), body if isinstance(body, dict) else {})
+        return JSONResponse(out, headers={"Cache-Control": "no-store"})
+    except party.NeedDiscord as e:
+        return JSONResponse({"error": str(e), "need": "discord"}, headers={"Cache-Control": "no-store"})
+    except PermissionError as e:
+        return JSONResponse({"error": str(e)}, status_code=403, headers={"Cache-Control": "no-store"})
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, headers={"Cache-Control": "no-store"})
+    except Exception:
+        return JSONResponse({"error": "Something went wrong. Try again."}, status_code=500, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/admin/droplab")
@@ -470,6 +502,11 @@ def map_image(name: str):
 @app.get("/landing.js")
 def landing_js():
     return _file("landing.js", "application/javascript; charset=utf-8")
+
+
+@app.get("/party.js")
+def party_js():
+    return _file("party.js", "application/javascript; charset=utf-8")
 
 
 @app.get("/plans.js")

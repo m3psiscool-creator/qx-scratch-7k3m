@@ -248,7 +248,7 @@ def status(user, net, dev):
     rec = account(user["sub"])
     pro = rec.get("pro") or {}
     end = trial_end(rec)
-    return {**out, "pro": is_pro(user, rec), "free_access": droplab.allowed(user),
+    return {**out, "pro": is_pro(user, rec), "free_access": droplab.allowed(user), "unlimited": droplab.allowed(user),
             "plan": pro.get("kind") if _paid(rec) else None, "until": pro.get("until"), "ending": bool(pro.get("ending")), "free_time": free_status(rec),
             "cutoff": rec.get("cutoff", []), "rotation": rec.get("rotation", []),
             "left": {k: left(user, net, dev, k) for k in KINDS},

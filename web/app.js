@@ -869,8 +869,9 @@ async function route() {
   trackView(sessionOk() || PUBLIC_PAGES.includes(p) ? p : "");
   document.title = "FNCS Lab";
   if (!sessionOk() && p === "droplab") sessionStorage.setItem("after", "#/droplab");   // go there once signed in
+  if (!sessionOk() && p === "join") sessionStorage.setItem("after", "#/" + h);
   if (!sessionOk()) { window.scrollTo(0, 0); if (!PUBLIC_PAGES.includes(p)) return landing(); publicPage(p); if (p === "plans") await plansPanel(); return; }   // everything else is for signed-in visitors only
-  if (PUBLIC_PAGES.includes(p)) { window.scrollTo(0, 0); setNav(p); publicPage(p); if (p === "plans") await plansPanel(parts[1]); return; }
+  if (PUBLIC_PAGES.includes(p)) { window.scrollTo(0, 0); setNav(p); publicPage(p); if (p === "plans") { await plansPanel(parts[1]); if (RETURN_TO) { const back = RETURN_TO; RETURN_TO = ""; location.hash = back; } } return; }
   const page = p || "home", arg = decodeURIComponent(parts.slice(1).join("/"));
   setNav(page, parts[2]);
   window.scrollTo(0, 0);
@@ -889,6 +890,7 @@ async function route() {
     else if (page === "map") await mapPage(arg);
     else if (page === "rotations") await rotationsPage(arg);
     else if (page === "droplab") await droplabPage();
+    else if (page === "join") await joinPage(arg);
     else if (page === "invite") await invitePage();
     else if (page === "fncs") await fncs();
     else if (page === "accuracy") await accuracy();

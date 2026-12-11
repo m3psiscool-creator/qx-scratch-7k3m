@@ -35,6 +35,23 @@ const page = (status, text) => new Response(
 <div><h1 style="margin:0 0 8px">Drop<span style="color:#a78bfa">lab</span></h1><p>${text}</p><p><a style="color:#a78bfa" href="${SITE}">Continue through FNCS Lab</a></p></div>`,
   { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 
+const MAIN = 'https://fncslab.com/api/public/party/';
+async function party(request, url, token) {
+  const get = request.method === 'GET';
+  if (!get && request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+  try {
+    const r = await fetch(MAIN + url.pathname.split('/').pop() + url.search, {
+      method: request.method,
+      headers: { 'content-type': 'application/json', 'x-droplab-cookie': token },
+      body: get ? undefined : (await request.text()).slice(0, 20000),
+      signal: AbortSignal.timeout(8000),
+    });
+    return new Response(await r.text(), { status: r.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  } catch (e) {
+    return new Response(JSON.stringify({ error: 'The squad could not be reached. Try again.' }), { status: 502, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  }
+}
+
 export default async function middleware(request) {
   const secret = (process.env.DROPLAB_SECRET || '').trim();
   const url = new URL(request.url);
@@ -49,10 +66,12 @@ export default async function middleware(request) {
     // never past the end of a trial or a paid month (t.end), and at most HOURS
     const now = Math.floor(Date.now() / 1000);
     const exp = Math.min(now + HOURS * 3600, Number(t.end) || Infinity);
+    // a squad pass opens Droplab with that squad
+    const squad = /^[A-Z0-9]{4,12}$/.test(String(t.party || '')) ? `/#party=${t.party}` : '/';
     return new Response(null, {
       status: 303,
       headers: {
-        location: '/',
+        location: squad,
         'cache-control': 'no-store',
         'set-cookie': `${COOKIE}=${make({ k: 'cookie', sub: t.sub, exp }, secret)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${Math.max(0, exp - now)}`,
       },
@@ -60,7 +79,12 @@ export default async function middleware(request) {
   }
 
   const found = (request.headers.get('cookie') || '').split(';').map((c) => c.trim()).find((c) => c.startsWith(COOKIE + '='));
-  if (found && check(found.slice(COOKIE.length + 1), 'cookie', secret)) return next();
+  const token = found ? found.slice(COOKIE.length + 1) : '';
+  if (token && check(token, 'cookie', secret)) {
+    // squad calls go to the main site, which checks the same cookie and keeps the squads
+    if (/^\/api\/party\/[a-z]{3,10}$/.test(url.pathname)) return party(request, url, token);
+    return next();
+  }
   // a visitor opening the page is sent to sign in; files are simply refused
   if (url.pathname === '/') return Response.redirect(SITE, 302);
   return page(401, 'Sign in to open Droplab.');

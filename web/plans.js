@@ -121,6 +121,8 @@ async function discordReturn() {
   if (!code || !state) return "";
   history.replaceState(null, "", "/#/plans");
   const r = await post("/api/trial/discord", { code, state });
+  const back = sessionStorage.getItem("afterDiscord"); sessionStorage.removeItem("afterDiscord");
+  if (r.ok && /^#\/join\/[A-Z0-9]{4,12}$/.test(back || "")) RETURN_TO = back;   // came from a squad invite: go back to it
   return r.ok ? "Discord connected. You can start your free day below." : r.error || "Discord could not be connected.";
 }
 

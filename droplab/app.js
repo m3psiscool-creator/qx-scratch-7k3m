@@ -49,6 +49,7 @@
     $('status').textContent = `Battle Royale · version ${live} · data measured ${meta.measured}`;
     $('app').hidden = false;
     hint(); render(); resize(); home(); showPicture(picture);
+    initParty();
   }
 
   // ---- screen and map coordinates ----
@@ -231,6 +232,7 @@
     if (!base) return;
     paintMap();
     names();
+    paintSquad();
     const f = flights[0];
     if (bus.length === 2) busLine(toScreen(bus[0]), toScreen(bus[1]));
     else if (bus.length === 1 && hover) {
@@ -320,12 +322,12 @@
   try { advanced = localStorage.getItem('droplab-advanced') === '1'; } catch (e) { /* storage blocked */ }
   function summary(f) {
     const h = heading(f.from, f.to), [dive, how] = diveWords(f);
-    const cell = (label, big, small) => `<div class="stat"><span class="stat-l">${label}</span><b class="stat-v">${big}</b><span class="stat-s">${small}</span></div>`;
-    return '<h2>Your drop</h2><div class="stats">'
-      + cell('Angle', `${h}°`, facing(h))
-      + cell('Where to look', dive, how)
-      + cell('Total glide time', `${f.total.toFixed(1)} s`, `${m(f.D)} from the jump`)
-      + `</div><label class="adv"><input type="checkbox" id="adv"${advanced ? ' checked' : ''}> Advanced options</label>`;
+    const dial = `<svg class="dial" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18"/><path style="transform:rotate(${h}deg)" d="M20 5 L27 26 L20 21 L13 26Z"/></svg>`;
+    return '<h2>Your drop</h2><div class="hero">'
+      + `<div class="tile angle"><span class="stat-l">Direction</span><div class="row">${dial}<b class="stat-v">${h}°</b></div><span class="stat-s">${facing(h)} on your compass</span></div>`
+      + `<div class="tile"><span class="stat-l">Total time</span><b class="stat-v">${f.total.toFixed(1)}<small>s</small></b><span class="stat-s">${m(f.D)} from the jump</span></div>`
+      + `<div class="tile wide"><span class="stat-l">Where to look</span><b class="look">${dive}</b><span class="stat-s">${how}</span></div>`
+      + `</div><label class="adv"><input type="checkbox" id="adv"${advanced ? ' checked' : ''}><span class="track"></span>Advanced options</label>`;
   }
   function render() {
     const f = flights[0];
@@ -336,7 +338,7 @@
     } else html = (target && bus.length === 2 ? '<p class="warn">That target cannot be reached from this bus route. Move the target or redraw the bus.</p>' : '') + intro();
     $('result').innerHTML = html;
     $('extra').hidden = !(f && advanced);
-    drawProfile(); draw();
+    drawProfile(); draw(); renderSquad();
   }
   function hint() {
     $('redo').hidden = !bus.length; $('clear').hidden = !target;
@@ -351,7 +353,8 @@
       const f = Droplab.withBus(surface, bus[0], bus[1], target, { manual: true });
       if (f) flights = [f];
     }
-    hint(); render();
+    squadSolve(); hint(); render();
+    if (party && !remote) queuePush();
   }
 
   // the order: where to land, then the two ends of the bus route; after that a click moves the target
@@ -451,8 +454,146 @@
     const p = frac(along(f, scrub)); centre(p.x, p.y, Math.max(view.z, 6)); drawProfile();
   });
 
+
+  // ---- squad: up to four players share one bus route and each marks their own landing spot ----
+  // The squads live on fncslab.com; this site's middleware forwards /api/party/* with the sign-in cookie.
+  const PKEY = 'droplab.party', SITE = 'https://fncslab.com/';
+  let party = null, pollT = null, pushT = null, pushing = false, remote = false, sentBus = '[]', squadF = [], squadMsg = '';
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const busKey = (b) => JSON.stringify(b.map((p) => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]));
+  async function sq(path, body) {
+    try {
+      const r = await fetch('/api/party/' + path, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      if (r.status === 401) return { error: 'Your Droplab session ended. Open Droplab again from FNCS Lab.' };
+      return await r.json();
+    } catch (e) { return { error: 'Could not reach the squad. Check your connection.', offline: true }; }
+  }
+  const fatal = (r) => r.error && !r.offline && !/went wrong/i.test(r.error);
+  function forget() { try { localStorage.removeItem(PKEY); } catch (e) { /* storage blocked */ } }
+  function lost(msg) {
+    party = null; squadF = []; squadMsg = msg ? esc(msg) : ''; forget();
+    clearInterval(pollT); pollT = null; clearTimeout(pushT); pushT = null;
+    renderSquad(); draw();
+  }
+  async function initParty() {
+    let code = (/party=([A-Za-z0-9]{4,12})/.exec(location.hash) || [])[1] || '';
+    if (code) history.replaceState(null, '', location.pathname + location.search);
+    else { try { code = localStorage.getItem(PKEY) || ''; } catch (e) { /* storage blocked */ } }
+    code = code.toUpperCase();
+    if (!code) return renderSquad();
+    const r = await sq('join', { code });
+    if (r.error) {
+      forget();
+      squadMsg = r.need === 'discord' ? `Connect Discord to join this squad: <a href="${SITE}#/join/${esc(code)}">open the invite link</a>.` : esc(r.error);
+      return renderSquad();
+    }
+    enter(r);
+  }
+  function enter(s) {
+    party = s; squadMsg = '';
+    try { localStorage.setItem(PKEY, s.code); } catch (e) { /* storage blocked */ }
+    const mine = s.members.find((m) => m.id === s.me);
+    if (s.bus.length === 2) bus = s.bus.map((p) => ({ ...p }));   // a squad that already has a route keeps it
+    if (mine && mine.target) target = { ...mine.target };
+    sentBus = busKey(s.bus);
+    remote = true; solve(); remote = false;
+    queuePush();   // whatever you had drawn before joining goes to the others
+    clearInterval(pollT); pollT = setInterval(poll, 3000);
+  }
+  // teammates' flights on the shared bus route
+  function squadSolve() {
+    squadF = [];
+    if (!party) return;
+    for (const mem of party.members) {
+      if (mem.id === party.me || !mem.target) continue;
+      squadF.push({ id: mem.id, f: bus.length === 2 ? Droplab.withBus(surface, bus[0], bus[1], mem.target, { manual: true }) : null });
+    }
+  }
+  function queuePush() { if (!pushT) pushT = setTimeout(flush, 300); }
+  async function flush() {
+    pushT = null;
+    if (!party) return;
+    const body = { code: party.code, target };
+    if (bus.length !== 1 && busKey(bus) !== sentBus) body.bus = bus;
+    pushing = true;
+    const sent = body.bus ? busKey(bus) : sentBus;
+    const r = await sq('mark', body);
+    pushing = false;
+    if (!party) return;
+    if (fatal(r)) return lost(r.error);
+    if (r.error) return;
+    sentBus = sent;
+    if (!pushT) merge(r);
+  }
+  async function poll() {
+    if (!party || document.hidden || pushT || pushing) return;
+    const r = await sq(`state?code=${party.code}&since=${party.rev}`);
+    if (!party || r.same || r.offline) return;
+    if (fatal(r)) return lost(r.error);
+    if (!r.error) merge(r);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+  // take in the server's view: other people's spots always; the bus route unless you are in the middle of drawing or moving it
+  function merge(s) {
+    party = s;
+    const theirs = busKey(s.bus);
+    if (!pushT && !pushing && !drag && bus.length !== 1 && theirs !== busKey(bus)) {
+      bus = s.bus.map((p) => ({ ...p })); sentBus = theirs;
+      remote = true; solve(); remote = false;
+    } else { squadSolve(); renderSquad(); draw(); }
+  }
+  function paintSquad() {
+    if (!party) return;
+    for (const mem of party.members) {
+      if (mem.id === party.me || !mem.target) continue;
+      const f = (squadF.find((x) => x.id === mem.id) || {}).f;
+      if (f) { line(f.from, f.to, 'rgba(12,11,20,.7)', 6); line(f.from, f.to, mem.color, 3); dot(f.from, mem.color, 5); }
+      dot(mem.target, mem.color, 7, mem.name, -14);
+    }
+  }
+  function renderSquad() {
+    const el = $('squad'); if (!el) return;
+    const msg = squadMsg ? `<p class="sq-msg">${squadMsg}</p>` : '';
+    if (!party) {
+      el.innerHTML = `<div class="sq-off"><div><b>Squad</b><span>Plan together on one bus route.</span></div><button id="sq-new">Start a squad</button></div>${msg}`;
+      return;
+    }
+    const link = `${SITE}#/join/${party.code}`;
+    const rows = party.members.map((mem) => {
+      const you = mem.id === party.me, f = you ? flights[0] : (squadF.find((x) => x.id === mem.id) || {}).f, spot = you ? target : mem.target;
+      const info = f ? `${heading(f.from, f.to)}° · ${f.total.toFixed(1)} s` : !spot ? 'No landing spot yet' : bus.length === 2 ? 'Out of reach' : 'Waiting for the bus route';
+      return `<li${spot ? ' data-go="' + esc(mem.id) + '"' : ''}><i style="background:${esc(mem.color)}"></i><span>${esc(mem.name)}${you ? '<em>you</em>' : ''}${mem.host ? '<em>host</em>' : ''}</span><span class="inf">${info}</span>${party.host && !you ? `<button class="x" data-kick="${esc(mem.id)}" title="Remove from squad">✕</button>` : '<span></span>'}</li>`;
+    }).join('');
+    el.innerHTML = `<div class="sq-on"><div class="sq-h"><b>Squad</b><span>${party.members.length} of ${party.max} players</span><button id="sq-leave" class="ghost">${party.host ? 'End squad' : 'Leave'}</button></div>`
+      + `<ul class="sq-list">${rows}</ul><div class="sq-link"><input id="sq-url" readonly value="${esc(link)}" aria-label="Invite link"><button id="sq-copy">Copy invite</button></div>`
+      + `<p class="sq-note">Teammates sign in with Google and connect a Discord account that is 30+ days old. Everyone marks their own landing spot; the bus route is shared.</p></div>${msg}`;
+  }
+  $('squad').addEventListener('click', async (e) => {
+    const t = e.target;
+    if (t.id === 'sq-new') {
+      t.disabled = true; const r = await sq('create', {});
+      if (r.error) { squadMsg = esc(r.error); return renderSquad(); }
+      enter(r);
+    } else if (t.id === 'sq-leave') {
+      if (!party) return;
+      t.disabled = true; await sq('leave', { code: party.code }); lost('');
+    } else if (t.id === 'sq-copy') {
+      const url = $('sq-url').value;
+      try { await navigator.clipboard.writeText(url); } catch (err) { $('sq-url').select(); document.execCommand('copy'); }
+      t.textContent = 'Copied'; setTimeout(() => { t.textContent = 'Copy invite'; }, 1500);
+    } else if (t.dataset.kick) {
+      const r = await sq('kick', { code: party.code, who: t.dataset.kick });
+      if (fatal(r)) lost(r.error); else if (!r.error) merge(r);
+    } else {
+      const row = t.closest('[data-go]');
+      if (!row) return;
+      const mem = row.dataset.go === party.me ? { target } : party.members.find((x) => x.id === row.dataset.go);
+      if (mem && mem.target) { const p = frac(mem.target); centre(p.x, p.y, Math.max(view.z, 4)); }
+    }
+  });
+
   $('redo').onclick = () => { bus = []; solve(); };
-  $('clear').onclick = () => { target = null; bus = []; solve(); };
+  $('clear').onclick = () => { target = null; if (!party) bus = []; solve(); };
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bus.length === 1) { bus = []; solve(); } });
   // the panel changes height with its content, which moves the free part of a phone screen
   window.addEventListener('resize', () => { if (!$('app').hidden) resize(); });

@@ -9,7 +9,7 @@ const FAQ = [
   ["Can I get a refund?", "We do not give refunds, except where the law requires one. Link, which sells the plan for us, can also refund a recent payment in some cases; a refunded payment ends Pro. Cancelling a monthly plan stops future charges and keeps access to the end of the paid month. Try the free uses first."],
   ["Where does the data come from?", "From the public tournament leaderboards that Epic Games publishes for FNCS, Cash Cups and Skin Cups, and from the match replays Epic keeps for recent tournaments. Nothing runs inside your game and no login to your Epic account is needed."],
   ["Can I get banned for using it?", "No. The site never touches the Fortnite client. It only reads public leaderboards and replay files that Epic serves to everyone."],
-  ["How accurate are the cutoff predictions?", "The Accuracy page shows the numbers: every finished tournament is predicted as of its start and compared with the real cutoff. Predictions come with a range (Low, Most likely, Safe) because nobody can know a cutoff exactly in advance."],
+  ["How accurate are the cutoff predictions?", "The Accuracy page shows the numbers: every finished tournament is predicted as of its start and compared with the real cutoff. The site displays one most likely estimate because nobody can know a cutoff exactly in advance; the Accuracy page shows how estimates compare with real results."],
   ["What is the contest rate?", "For any place on the map, the share of games in which two or more different teams landed there. Players on the same team never count against each other. A high rate means you will probably fight for loot."],
   ["Which tournaments and regions?", "FNCS, Cash Cups, Skin Cups and similar events in NAE, NAW, EU, BR, ASIA, ME and OCE, for Battle Royale, Reload and the other tournament playlists Epic runs."],
   ["Is it affiliated with Epic Games?", "No. FNCS Lab is an unofficial fan project. Fortnite and related names belong to Epic Games."],
@@ -57,7 +57,7 @@ const PAGES = {
     <section><h2>Why it exists</h2>
     <p>During a cup you have a few hours, a handful of games and a lot of guessing: do I need a high-elim game now, can I fit another match, is the drop I always take worth it? The answers are in the results of every tournament that came before. This site collects those results and turns them into numbers you can use before you queue.</p></section>
     <section><h2>What is inside</h2><div class="pg-grid">
-      <div><b>Live cutoff predictions</b><span>Low, most likely and safe points for any rank from 1 to 10,000, updated while the tournament runs.</span></div>
+      <div><b>Live cutoff predictions</b><span>One most likely cutoff estimate for any rank from 1 to 10,000, updated while the tournament runs.</span></div>
       <div><b>Strategy plan</b><span>Points to aim for after each game, finisher profiles, pace and a safety margin for your goal.</span></div>
       <div><b>Dropspots</b><span>Heatmaps of where qualifying teams landed, with contest rate, points and best teams for any area you draw.</span></div>
       <div><b>Chest positions</b><span>Chests marked in Dropspots, with how often each is opened early.</span></div>
@@ -71,7 +71,7 @@ const PAGES = {
     <section><h2>1. The data</h2>
     <p>Epic publishes the leaderboard of every tournament window. A collector reads those boards while a window is live (about once a minute) and stores the top 1,000 teams game by game, plus the points at deeper ranks down to 10,000. Finished windows become the history that predictions learn from.</p></section>
     <section><h2>2. Cutoff predictions</h2>
-    <p>Before a window starts, the prediction comes from comparable finished events: same gamemode, same format (number of games and scoring), same region first, with newer events counting more. While it runs, the site simulates the field player by player, using what comparable players had at the same moment in past events. The result is shown as three numbers: <b>Low</b> and <b>Safe</b> are the 10th and 90th percentile, <b>Most likely</b> sits between. If you want the cutoff to be safe, aim for the Safe number.</p></section>
+    <p>Before a window starts, the prediction comes from comparable finished events: same gamemode, same format (number of games and scoring), same region first, with newer events counting more. While it runs, the site simulates the field player by player, using what comparable players had at the same moment in past events. The site presents one <b>most likely estimate</b> for the cutoff. Estimates can differ from the final result, so the Accuracy page compares past predictions with what actually happened.</p></section>
     <section><h2>3. Strategy</h2>
     <p>Games left, games that fit in the time you have, and the points per game you would need are worked out from real sequences of past finishers, not an even split. Finishers' points fall with game number, so checkpoints follow what really happened.</p></section>
     <section><h2>4. Dropspots and contest rate</h2>

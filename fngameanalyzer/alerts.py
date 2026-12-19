@@ -46,7 +46,7 @@ def stage_of(progress):
 
 def message(name, region, rank, row, stage):
     return (f"**{name}** ({region}) · {STAGES[stage][1]}\n"
-            f"Top {rank:,} cutoff: **{row['likely']:,}** points (low {row['low']:,}, safe {row['safe']:,})\n"
+            f"Top {rank:,} most likely cutoff: **{row['likely']:,}** points\n"
             f"Estimate, not a guarantee · https://fncslab.com")
 
 

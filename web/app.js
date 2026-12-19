@@ -217,12 +217,12 @@ async function home(quiet) {
   HOME_SIG = sig; destroyCharts();
   const live = d.live.map((w, i) => {
     const goal = w.goal ? w.goal.rank : null, pr = goal ? w.preds[goal] : null, ranks = Object.keys(w.now).map(Number).sort((a, b) => a - b);
-    const shown = ranks.filter((r, ix) => ix < 4 || r === goal).slice(0, 5), rows = shown.map(r => { const p = w.preds[r]; return [(goal === r) ? `<b>★ Top ${r}</b>` : `Top ${r}`, nf(w.now[r]), p ? `<b>${nf(p.likely)}</b> <small>${nf(p.low)}–${nf(p.safe)}</small>` : "<small>calculating…</small>"]; });
+    const shown = ranks.filter((r, ix) => ix < 4 || r === goal).slice(0, 5), rows = shown.map(r => { const p = w.preds[r]; return [(goal === r) ? `<b>★ Top ${r}</b>` : `Top ${r}`, nf(w.now[r]), p ? `<b>${nf(p.likely)}</b>` : "<small>calculating…</small>"]; });
     const pct = Math.round(w.progress * 100);
     return `<div class="card"><div class="lc-head" data-art="${esc(w.window_id)}" data-fam="${esc(w.family)}"><div><h2>${star(w.window_id)}${link(w.window_id, w.name)}</h2><div class="meta"><span class="pill">${esc(w.region)}</span><span class="pill">${esc(gm(w.category))}</span><span class="pill">${TYPE[w.family]}</span>${pill(w.status)}</div></div>
         <span class="sub small">board updated ${ago(w.age_s)}${w.entrants ? " · " + nf(w.entrants) + " entrants" : ""}</span></div>
       <div class="lc-prog"><div class="prog"><i style="width:${Math.min(100, w.progress * 100)}%"></i></div><span>${pct}% · ends ${fmt(w.end)}</span></div>
-      ${goal ? `<div class="bento">${kpi("Predicted final · top " + nf(goal), pr ? nf(pr.likely) : "…", pr ? ["Likely range", nf(pr.low) + " – " + nf(pr.safe)] : "calculating", "hero wide")}${kpi("Goal cutoff now", nf(w.now[goal]), ["Top " + nf(goal), "points right now"])}<div class="kpi"><div class="l">Goal cutoff, recent trend</div><div class="cv spark"><canvas id="sp${i}"></canvas></div></div></div>` : ""}
+      ${goal ? `<div class="bento">${kpi("Most likely final · top " + nf(goal), pr ? nf(pr.likely) : "…", pr ? "points" : "calculating", "hero wide")}${kpi("Goal cutoff now", nf(w.now[goal]), ["Top " + nf(goal), "points right now"])}<div class="kpi"><div class="l">Goal cutoff, recent trend</div><div class="cv spark"><canvas id="sp${i}"></canvas></div></div></div>` : ""}
       <div class="grid g2"><div><h3>Leaders</h3>${table(["#", "Player", "Pts", "G"], w.top.slice(0, 5).map(t => [t.rank, esc(t.players.join(" + ")), nf(t.points), t.games]), ["", "", "n", "n"])}</div>
       <div><h3>Cutoffs: now → predicted final</h3>${table(["Rank", "Now", "Predicted"], rows, ["", "n", "n"])}</div></div>
       <div class="mestrip" id="mh${i}"></div><div class="chips" style="margin-top:14px"><a class="btn" href="#/t/${encodeURIComponent(w.window_id)}/strategy">Strategy ›</a><a class="btn sec" href="#/t/${encodeURIComponent(w.window_id)}/predictions">Predictions</a></div></div>`;
@@ -446,11 +446,11 @@ async function predictInto(el, rank, o = {}) {
   const d = await j("/api/predict?" + q);
   if (d.error) return el.innerHTML = `<p class="${o.compact ? "mut" : "err"}">${esc(d.error)}</p>`;
   if (o.compact) {
-    el.innerHTML = (d.final || !(d.safe > d.low) ? `<div class="kpis">${kpi("Low", nf(d.low))}${kpi("Most likely", nf(d.likely), "", "hero")}${kpi("Safe", nf(d.safe))}</div>` : estimateStrip(d)) + miniEvidence(d) + noteLine(d);
+    el.innerHTML = estimateStrip(d) + miniEvidence(d) + noteLine(d);
     return;
   }
-  const row = (l, r, b) => `<tr><td>${l}</td><td class="n">${nf(r.low)}</td><td class="n mid" style="${b ? "font-weight:800;font-size:1.15rem" : ""}">${nf(r.likely)}</td><td class="n">${nf(r.safe)}</td></tr>`;
-  el.innerHTML = estimateStrip(d) + `<div class="scroll" style="margin-top:12px"><table><tr><th>Rank</th><th class="n">Low (10%)</th><th class="n mid">Most likely</th><th class="n">Safe (90%)</th></tr>${row("Top " + nf(d.rank), d, 1)}${(d.cutoffs || []).map(c => row("Top " + c.rank + " <small>(advance)</small>", c)).join("")}</table></div>${noteLine(d)}${evidence(d)}`;
+  const row = (l, r) => `<tr><td>${l}</td><td class="n mid">${nf(r.likely)}</td></tr>`;
+  el.innerHTML = estimateStrip(d) + `<div class="scroll" style="margin-top:12px"><table><tr><th>Rank</th><th class="n mid">Most likely points</th></tr>${row("Top " + nf(d.rank), d)}${(d.cutoffs || []).map(c => row("Top " + c.rank + " <small>(advance)</small>", c)).join("")}</table></div>${noteLine(d)}${evidence(d)}`;
 }
 function noteLine(d) {   // why the answer is not the plain one: last place of a small field, or the closest gamemodes were used
   return (d.note ? `<p class="small">${esc(d.note)}</p>` : "") + (d.similar_modes ? `<p class="small">No past event of this exact gamemode yet, so this estimate comes from the closest gamemodes.</p>` : "");
@@ -484,7 +484,7 @@ async function bubble() {
   card.style.display = "block";
   if (b.error) { $("#bubble").innerHTML = `<p class="mut">${esc(b.error)}</p>`; return; }
   const col = p => p >= 0.8 ? "var(--good)" : p >= 0.4 ? "var(--warn)" : "var(--mut)";
-  $("#bubble").innerHTML = `<div class="kpis">${kpi("Goal", "Top " + nf(b.goal))}${kpi("Cutoff now", nf(b.cutoff_now))}${kpi("Expected to end near", nf(b.cutoff_final), b.cutoff_range ? nf(b.cutoff_range[0]) + " – " + nf(b.cutoff_range[1]) : "", "hero")}${kpi("Virtually safe", b.safe, "players")}</div>` +
+  $("#bubble").innerHTML = `<div class="kpis">${kpi("Goal", "Top " + nf(b.goal))}${kpi("Cutoff now", nf(b.cutoff_now))}${kpi("Most likely final cutoff", nf(b.cutoff_final), "points", "hero")}${kpi("Virtually safe", b.safe, "players")}</div>` +
     table(["#", "Player", "Pts", "G", "Expected final", "Chance"], b.rows.map(r => [r.rank, r.players.length ? r.players.map(p => `<a href="#/player/${p.id}">${esc(p.name)}</a>`).join(" + ") : '<span class="mut">-</span>', nf(r.points), r.games, nf(r.final),
       `<b style="color:${col(r.prob)}">${Math.round(r.prob * 100)}%</b>`]), ["", "", "n", "n", "n", "n"]) +
     `<p class="small">Updated ${ago(b.age_s)}. Each player is simulated game by game with comparable players from past events of this gamemode. In past events the current leaders finished inside the cutoff more often than these percentages say, so the top of the table is conservative.</p>`;
@@ -497,7 +497,7 @@ async function ladderChart() {
   const rk = d.ranks.filter(r => d.history[r] || d.now[r]);
   const H = k => rk.filter(r => d.history[r]).map(r => ({ x: r, y: d.history[r][k] }));
   const nowD = Object.keys(d.now).map(Number).sort((a, b) => a - b).map(r => ({ x: r, y: d.now[r] }));
-  const pr = Object.entries(d.predicted).map(([r, v]) => ({ x: +r, y: v.likely, lo: v.low, hi: v.safe })).sort((a, b) => a.x - b.x);
+  const pr = Object.entries(d.predicted).map(([r, v]) => ({ x: +r, y: v.likely })).sort((a, b) => a.x - b.x);
   const ds = [
     { label: "Past events: 25%", data: H("p25"), borderColor: withAlpha(SER(0), .3), borderWidth: 1, pointRadius: 0, fill: false, order: 5 },
     { label: "Past events: 25–75%", data: H("p75"), borderColor: withAlpha(SER(0), .3), borderWidth: 1, pointRadius: 0, backgroundColor: withAlpha(SER(0), .14), fill: "-1", order: 5 },
@@ -507,7 +507,7 @@ async function ladderChart() {
   if (pr.length) ds.push({ label: "Predicted final", data: pr, showLine: false, borderColor: SER(2), backgroundColor: SER(2), pointStyle: "rectRot", pointRadius: 7, pointHoverRadius: 9, order: 1 });
   const sig = JSON.stringify(ds); if (cv.dataset.sig === sig) return; cv.dataset.sig = sig;   // unchanged: keep the chart as it is
   const tk = $("#ch-take"); if (tk) tk.innerHTML = `<p class="small" style="margin:8px 0 0">History: ${d.same_region} previous ${esc(d.region)} event${d.same_region === 1 ? "" : "s"} of this gamemode and format${d.events > d.same_region ? " + " + (d.events - d.same_region) + " from other regions (this region has too few)" : ""}.</p>`;
-  mk(cv, { type: "line", zoom: "x", click: hit => { const x = hit.element.$context.parsed.x, r = d.ranks.reduce((a, b) => Math.abs(b - x) < Math.abs(a - x) ? b : a, d.ranks[0]); if ($("#x")) { $("#x").value = r; predict(); bubble(); $("#pred").scrollIntoView({ behavior: "smooth", block: "center" }); } }, data: { datasets: ds }, options: { interaction: { mode: "nearest", axis: "x", intersect: false }, scales: { x: { type: LADLOG ? "logarithmic" : "linear", min: LADLOG ? 1 : 0, max: 10000, title: { text: LADLOG ? "Rank (log scale)" : "Rank" }, ticks: { maxRotation: 0, autoSkip: !LADLOG, callback: v => !LADLOG || [1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000].includes(v) ? v.toLocaleString() : "" } }, y: { title: { text: "Points" }, beginAtZero: false } }, plugins: { tooltip: { callbacks: { title: c => "Top " + nf(c[0].parsed.x), label: c => c.raw && c.raw.lo != null ? `Predicted final: ${nf(c.raw.y)} (${nf(c.raw.lo)} – ${nf(c.raw.hi)})` : `${c.dataset.label}: ${nf(c.parsed.y)}` } }, legend: { labels: { filter: i => i.text !== "Past events: 25%" } } } } });
+  mk(cv, { type: "line", zoom: "x", click: hit => { const x = hit.element.$context.parsed.x, r = d.ranks.reduce((a, b) => Math.abs(b - x) < Math.abs(a - x) ? b : a, d.ranks[0]); if ($("#x")) { $("#x").value = r; predict(); bubble(); $("#pred").scrollIntoView({ behavior: "smooth", block: "center" }); } }, data: { datasets: ds }, options: { interaction: { mode: "nearest", axis: "x", intersect: false }, scales: { x: { type: LADLOG ? "logarithmic" : "linear", min: LADLOG ? 1 : 0, max: 10000, title: { text: LADLOG ? "Rank (log scale)" : "Rank" }, ticks: { maxRotation: 0, autoSkip: !LADLOG, callback: v => !LADLOG || [1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000].includes(v) ? v.toLocaleString() : "" } }, y: { title: { text: "Points" }, beginAtZero: false } }, plugins: { tooltip: { callbacks: { title: c => "Top " + nf(c[0].parsed.x), label: c => `${c.dataset.label}: ${nf(c.parsed.y)}` } }, legend: { labels: { filter: i => i.text !== "Past events: 25%" } } } } });
 }
 async function timeChart() {
   const cv = $("#ch2"); if (!cv) return;
@@ -516,10 +516,10 @@ async function timeChart() {
   const ranks = ["1", "10", "35", "100", "500", "1000", "5000", "10000"].filter(r => rows.some(p => p.p[r] != null));
   const pred = {}; try { const d = await j("/api/ladder?window=" + encodeURIComponent(TW.window_id)); Object.assign(pred, d.predicted || {}); } catch (e) { }
   const ds = ranks.map((r, i) => ({ label: "Top " + Number(r).toLocaleString(), data: rows.filter(p => p.p[r] != null).map(p => ({ x: p.ts, y: p.p[r] })), borderColor: SER(i), backgroundColor: SER(i), pointRadius: 0, borderWidth: 2 }));
-  ranks.forEach((r, i) => { if (pred[r]) ds.push({ label: "pred:" + r, data: [{ x: TW.end, y: pred[r].likely, lo: pred[r].low, hi: pred[r].safe, r }], showLine: false, borderColor: SER(i), backgroundColor: SER(i), pointStyle: "rectRot", pointRadius: 6, pointHoverRadius: 8 }); });
+  ranks.forEach((r, i) => { if (pred[r]) ds.push({ label: "pred:" + r, data: [{ x: TW.end, y: pred[r].likely, r }], showLine: false, borderColor: SER(i), backgroundColor: SER(i), pointStyle: "rectRot", pointRadius: 6, pointHoverRadius: 8 }); });
   const sig = JSON.stringify(ds); if (cv.dataset.sig === sig) return; cv.dataset.sig = sig;
   const lastTs = rows[rows.length - 1].ts, xr = TRANGE ? { min: lastTs - TRANGE * 3600, max: lastTs + TRANGE * 360 } : { max: Math.max(TW.end, lastTs) };
-  mk(cv, { type: "line", zoom: "x", data: { datasets: ds }, options: { interaction: { mode: "nearest", axis: "x", intersect: false }, scales: { x: { type: "linear", ...xr, ticks: { maxTicksLimit: 8, callback: v => hm(v) }, title: { text: "Time (diamonds = predicted final at the window's end)" } }, y: { title: { text: "Points" } } }, plugins: { legend: { labels: { filter: i => !i.text.startsWith("pred:") } }, tooltip: { callbacks: { title: c => fmt(c[0].parsed.x), label: c => c.raw && c.raw.lo != null ? `Top ${nf(c.raw.r)} predicted final: ${nf(c.raw.y)} (${nf(c.raw.lo)} – ${nf(c.raw.hi)})` : `${c.dataset.label}: ${nf(c.parsed.y)}` } } } } });
+  mk(cv, { type: "line", zoom: "x", data: { datasets: ds }, options: { interaction: { mode: "nearest", axis: "x", intersect: false }, scales: { x: { type: "linear", ...xr, ticks: { maxTicksLimit: 8, callback: v => hm(v) }, title: { text: "Time (diamonds = predicted final at the window's end)" } }, y: { title: { text: "Points" } } }, plugins: { legend: { labels: { filter: i => !i.text.startsWith("pred:") } }, tooltip: { callbacks: { title: c => fmt(c[0].parsed.x), label: c => c.raw && c.raw.r != null ? `Top ${nf(c.raw.r)} most likely final: ${nf(c.raw.y)}` : `${c.dataset.label}: ${nf(c.parsed.y)}` } } } } });
 }
 async function thresholds(compact) {
   const t = await j("/api/thresholds?window=" + encodeURIComponent(TW.window_id));
@@ -740,7 +740,7 @@ async function fncs() {
   const groups = {}; rows.forEach(w => (groups[w.name.split(" · ")[0]] ||= []).push(w));
   app.innerHTML = head("FNCS tracker" + (REGION ? " · " + REGION : ""), "Qualifiers → Heats → Last Chance → Final. For each window: the places that advance, the real cutoff once finished, and the predicted cutoff while it runs.") +
     Object.entries(groups).map(([g, ws]) => `<div class="card"><div class="hd"><h2>${esc(g)}</h2></div>${table(["Start", "Region", "Window", "Status", "Games", "Advancement cutoffs", ""], ws.map(w => [fmt(w.begin), w.region, link(w.window_id, w.name.split(" · ").slice(1).join(" · ") || w.name), pill(w.status), w.match_cap || "?",
-      w.advance.map(a => `Top ${a.rank}: ${a.actual != null ? `<b>${nf(a.actual)}</b> pts` : a.predicted ? `~<b>${nf(a.predicted.likely)}</b> <small>(${nf(a.predicted.low)}–${nf(a.predicted.safe)})</small>` : a.locked ? `<a href="#/t/${encodeURIComponent(w.window_id)}"><span class="blurred" aria-hidden="true">~000</span> Unlock ›</a>` : "<small>not yet</small>"}`).join("<br>") || "<small>no cutoff</small>", link(w.window_id, "Plan ›", "strategy")]))}</div>`).join("") || '<div class="card empty">Nothing to show.</div>';
+      w.advance.map(a => `Top ${a.rank}: ${a.actual != null ? `<b>${nf(a.actual)}</b> pts` : a.predicted ? `~<b>${nf(a.predicted.likely)}</b>` : a.locked ? `<a href="#/t/${encodeURIComponent(w.window_id)}"><span class="blurred" aria-hidden="true">~000</span> Unlock ›</a>` : "<small>not yet</small>"}`).join("<br>") || "<small>no cutoff</small>", link(w.window_id, "Plan ›", "strategy")]))}</div>`).join("") || '<div class="card empty">Nothing to show.</div>';
 }
 
 // ---------------------------------------------------------------- Accuracy
@@ -765,7 +765,7 @@ async function accuracy() {
   const evOpt = list.map((e, i) => `<option value="${i}">${esc(e.name)} · ${esc(e.region)} · ${new Date((e.end || 0) * 1000).toLocaleDateString([], { month: "short", day: "numeric" })}</option>`).join("");
   app.innerHTML = head("Prediction accuracy", `Every finished tournament is predicted automatically as of its start, from earlier events only, and every live one is predicted while it runs. Each prediction is compared with the real final cutoff. <b>${d.events}</b> of ${d.finished} finished tournaments scored so far (${d.live_events} also predicted live).`) +
     (b.length ? `<div class="grid g2">${chartCard("ac1", "How far off were the predictions?", "average error and bias, by how far through the event", { table: false })}${chartCard("ac2", "Predicted at different times vs the real end", "the line is what the site predicted as the event went on", { table: false, ctrl: `<label style="margin:0">Tournament</label><select id="acev" style="width:auto;max-width:100%;margin:0">${evOpt}</select><label style="margin:0">Rank</label><select id="acrk" style="width:auto;margin:0"></select>` })}</div>
-    <div class="card"><div class="hd"><h2>Details</h2></div>${table(["Point in event", "Tournaments", "Predictions", "Average error", "Typical error (median)", "Bias", "Real result inside range"], b.map(x => [lab(x), x.events, x.n, x.mean_abs_error_pct + "%", x.median_abs_error_pct + "%", (x.bias_pct > 0 ? "+" : "") + x.bias_pct + "%", x.inside_range_pct + "%"]), ["", "n", "n", "n", "n", "n", "n"])}<p class="small">Error = how far the guess was from the real cutoff, as a share of it. Bias above 0 means the site guessed too high on average, below 0 too low. "Start" is the prediction made before the event opened. Range = low to safe, aimed at 90%.</p></div>` : '<div class="card empty">No finished predictions to score yet. They are made automatically while events run and as the history is scored.</div>');
+    <div class="card"><div class="hd"><h2>Details</h2></div>${table(["Point in event", "Tournaments", "Predictions", "Average error", "Typical error (median)", "Bias"], b.map(x => [lab(x), x.events, x.n, x.mean_abs_error_pct + "%", x.median_abs_error_pct + "%", (x.bias_pct > 0 ? "+" : "") + x.bias_pct + "%"]), ["", "n", "n", "n", "n", "n"])}<p class="small">Error = how far the guess was from the real cutoff, as a share of it. Bias above 0 means the site guessed too high on average, below 0 too low. "Start" is the prediction made before the event opened. The displayed estimate is the model’s single most likely cutoff.</p></div>` : '<div class="card empty">No finished predictions to score yet. They are made automatically while events run and as the history is scored.</div>');
   if (!b.length) return;
   mk($("#ac1"), { type: "bar", data: { labels: b.map(lab), datasets: [{ label: "Average error", data: b.map(x => x.mean_abs_error_pct), backgroundColor: SER(0) }, { label: "Bias (+ = too high)", data: b.map(x => x.bias_pct), backgroundColor: SER(1) }] }, options: { scales: { x: { title: { text: "Share of the event elapsed" } }, y: { title: { text: "% of the real cutoff" } } }, plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y}%` } } } } });
   const draw = () => {
@@ -777,9 +777,7 @@ async function accuracy() {
     const pts = r.points, pct = p => Math.round(p * 100);
     const xy = k => pts.map(p => ({ x: pct(p[0]), y: p[k] }));
     mk($("#ac2"), { type: "line", data: { datasets: [
-      { label: "Predicted (safe)", data: xy(3), borderColor: SER(2), borderDash: [4, 4], pointRadius: 0, fill: false },
-      { label: "Predicted (likely)", data: xy(2), borderColor: SER(0), backgroundColor: SER(0), pointRadius: 3 },
-      { label: "Predicted (low)", data: xy(1), borderColor: SER(2), borderDash: [4, 4], pointRadius: 0, fill: "-2", backgroundColor: withAlpha(SER(2), 0.15) },
+      { label: "Most likely estimate", data: xy(2), borderColor: SER(0), backgroundColor: SER(0), pointRadius: 3 },
       { label: "Real final cutoff", data: [{ x: 0, y: r.actual }, { x: 100, y: r.actual }], borderColor: SER(3), borderWidth: 2.5, pointRadius: 0 }] },
       options: { interaction: { mode: "nearest", intersect: false }, scales: { x: { type: "linear", min: 0, max: 100, title: { text: "Share of the event elapsed when the prediction was made" }, ticks: { callback: v => v + "%" } }, y: { beginAtZero: true, title: { text: "Points" } } }, plugins: { tooltip: { callbacks: { title: c => c.length ? c[0].parsed.x + "% through" : "", label: c => `${c.dataset.label}: ${nf(c.parsed.y)} pts` } } } } });
   };

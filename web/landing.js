@@ -90,7 +90,7 @@ function landing() {
   destroyCharts(); document.title = "FNCS Lab";
   const FEAT = [["target", "Strategy plan", "Points to aim for, checkpoints for each game, finisher profiles and a safety margin."], ["map", "Dropspots", "Landing heatmaps and which drops qualified, for every map."], ["pin", "Chest positions", "Chests marked in Dropspots, with how often each is opened early."], ["route", "Rotations", "Pick a tournament and a player, then replay each game's drop and rotations."], ["layers", "Contest rate", "How often two or more teams landed in the same place, for any area you draw."], ["gauge", "Accuracy log", "Every prediction scored against the real cutoff, so you know how far to trust it."]];
   const STRIP = ["Cutoff predictions", "Contest rate", "Landing heatmaps", "Chest positions", "Rotations", "Storm circles", "Finisher profiles", "Safety margin", "Games that fit", "Accuracy log", "Live leaderboards", "FNCS · Cash Cups · Skin Cups"];
-  const VS = [["Picking a drop", "Landing where you always land", "Heatmaps of where qualifying teams landed, and how contested each spot was"], ["Knowing the cutoff", "Guessing from last week", "A live Low / Likely / Safe range for your rank"], ["Pacing a window", "Playing until you are tired", "Points to aim for after every game and how many games still fit"], ["Reviewing", "Remembering how it felt", "Drops and rotations replayed from the real match"], ["Trusting the numbers", "Hoping", "Every prediction scored against the real result"]];
+  const VS = [["Picking a drop", "Landing where you always land", "Heatmaps of where qualifying teams landed, and how contested each spot was"], ["Knowing the cutoff", "Guessing from last week", "One most likely cutoff estimate for your rank"], ["Pacing a window", "Playing until you are tired", "Points to aim for after every game and how many games still fit"], ["Reviewing", "Remembering how it felt", "Drops and rotations replayed from the real match"], ["Trusting the numbers", "Hoping", "Every prediction scored against the real result"]];
   app.innerHTML = `<div class="lp">
   <section class="lp-flow" id="lpflow" aria-label="Where to land, and where the cut line will be">
    <div class="fl-stage">
@@ -116,7 +116,7 @@ function landing() {
       <div class="fl-gt">
         <div class="lp-eye">Predictions</div>
         <h2>Know where the cut line will land.</h2>
-        <p class="lp-sub">A live Low / Likely / Safe cutoff for any rank from 1 to 10,000, a points plan for every game, and the drops that qualified.</p>
+        <p class="lp-sub">A live most likely cutoff estimate for any rank from 1 to 10,000, a points plan for every game, and the drops that qualified.</p>
         <div class="gslot" style="margin-top:24px"></div>
         <p class="small" style="margin-top:12px">Free to start. No Epic login needed. <a href="#/how" style="margin-left:8px">How the numbers are made</a></p>
       </div>
@@ -124,23 +124,21 @@ function landing() {
         <div class="fc-top"><span class="fc-chip">EU Trios Cash Cup</span><span class="fc-chip a">Event 2 · 62% played</span></div>
         <h3>Top 500 looks within reach</h3>
         <p class="fc-sub">The cutoff is expected to settle a little above where it is today.</p>
-        <svg class="fc-chart" viewBox="0 0 440 168" role="img" aria-label="Cutoff so far, with the expected range to the end of the window">
+        <svg class="fc-chart" viewBox="0 0 440 168" role="img" aria-label="Cutoff so far and most likely estimate at the end of the window">
           <defs>
-            <linearGradient id="fcfan" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="var(--ac)" stop-opacity=".30"/><stop offset="1" stop-color="var(--ac)" stop-opacity=".12"/></linearGradient>
             <linearGradient id="fcobs" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="var(--ac)" stop-opacity=".35"/><stop offset="1" stop-color="var(--ac)"/></linearGradient>
           </defs>
           <g stroke="var(--line)" stroke-width="1"><path d="M0 40H382M0 90H382M0 140H382"/></g>
           <path d="M20 128C80 122 130 108 170 98S240 82 268 78" fill="none" stroke="url(#fcobs)" stroke-width="3.5" stroke-linecap="round"/>
-          <path d="M268 78C300 72 330 64 382 40L382 66C340 74 300 78 268 78Z" fill="url(#fcfan)"/>
-          <path d="M268 78C300 72 336 62 382 52" fill="none" stroke="var(--ac)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>
+          <path d="M268 78C300 72 336 62 382 52" fill="none" stroke="var(--ac)" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>
           <path d="M20 78H268" stroke="var(--mut)" stroke-opacity=".5" stroke-width="1" stroke-dasharray="3 5"/>
           <text x="20" y="70">cut line today</text>
           <circle cx="268" cy="78" r="12" fill="var(--ac)" fill-opacity=".16"/><circle cx="268" cy="78" r="5.5" fill="var(--tx)" stroke="var(--sf)" stroke-width="2.5"/>
           <text x="268" y="106" text-anchor="middle">now</text>
-          <text x="392" y="44">Safe</text><text x="392" y="57" style="fill:var(--ac);font-weight:600">Likely</text><text x="392" y="70">Low</text>
+          <text x="392" y="55" style="fill:var(--ac);font-weight:700">Estimate</text>
           <text x="20" y="160">start</text><text x="382" y="160" text-anchor="end">end of window</text>
         </svg>
-        <div class="fc-vals"><div class="v"><span>Low</span><b>516</b></div><div class="v m"><span>Most likely</span><b>524</b></div><div class="v"><span>Safe</span><b>534</b></div></div>
+        <div class="fc-vals"><div class="v m"><span>Most likely estimate</span><b>524 points</b></div></div>
         <p class="fc-foot">Example numbers. The cutoff only moves up as games finish.</p>
       </div>
     </div>

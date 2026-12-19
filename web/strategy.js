@@ -1,6 +1,5 @@
 "use strict";
 // The Strategy tab of a tournament: plan, scoring, finishers, pace, safety margin, stop-or-keep-playing.
-const CONFS = [[0.5, "Likely (50%)"], [0.8, "Comfortable (80%)"], [0.95, "Safe (95%)"]];
 const lerp = (arr, x) => { if (!arr || !arr.length) return 0; const i = clamp(x, 0, arr.length - 1), a = Math.floor(i), b = Math.ceil(i); return arr[a] + (arr[b] - arr[a]) * (i - a); };
 const ptsAtPlace = (sc, p) => p < 1 ? sc.placement[0] : p > sc.placement.length ? 0 : lerp(sc.placement, p - 1) + (p <= 1 ? sc.win_bonus : 0);
 const ptsAtElims = (sc, e) => lerp(sc.elim, e);
@@ -15,18 +14,17 @@ let SS = null;                 // state of the open Strategy tab
 const own = {};                // charts by section so one section can redraw alone
 const put = (sec, c) => { (own[sec] ||= []).push(c); return c; };
 const drop = sec => { (own[sec] || []).forEach(c => { try { c.destroy(); } catch (e) { } }); own[sec] = []; };
-const saveSS = () => store.set("sp:" + SS.w.window_id, { rank: SS.rank, conf: SS.conf, auto: SS.confAuto, played: SS.played, pts: SS.pts, aim: SS.aim, like: SS.like });
+const saveSS = () => store.set("sp:" + SS.w.window_id, { rank: SS.rank, played: SS.played, pts: SS.pts, aim: SS.aim, like: SS.like });
 
 async function tabStrategy(w, open) {
   const saved = store.get("sp:" + w.window_id, {});
-  SS = { w, rank: saved.rank || (w.goal ? w.goal.rank : 100), conf: saved.conf || 0.8, confAuto: saved.auto !== false, style: "rec", played: saved.played || 0, pts: saved.pts || 0, aim: saved.aim || 0, like: saved.like || "focus", d: {}, me: null };
+  SS = { w, rank: saved.rank || (w.goal ? w.goal.rank : 100), style: "rec", played: saved.played || 0, pts: saved.pts || 0, aim: saved.aim || 0, like: saved.like || "focus", d: {}, me: null };
   const presets = [...new Set([...(w.goal ? [w.goal.rank] : []), 1, 10, 50, 100, 250, 500, 1000, 2500, 5000])].sort((a, b) => a - b);
   const sec = (n, id, t, s) => `<div class="sec-title" id="${id}"><span class="num">${n}</span><div><h2>${t}</h2><div class="sub">${s}</div></div></div>`;
   $("#panel").innerHTML = `
   <div class="sbar">
     <div class="row">
       <div style="flex:1.1"><label>Target: top…</label><input id="sx" type="number" min="1" max="10000" value="${SS.rank}"></div>
-      <div style="flex:1.4"><label>How sure do you want to be?</label><select id="sconf">${CONFS.map(([v, l]) => `<option value="${v}" ${v === SS.conf ? "selected" : ""}>${l}</option>`).join("")}</select></div>
       <div><label>Games I have played</label><input id="spl" type="number" min="0" max="${w.match_cap || 30}" value="${SS.played}"></div>
       <div><label>My points so far</label><input id="spt" type="number" min="0" value="${SS.pts}"></div>
       <div><label>Aim for (optional)</label><input id="saim" type="number" min="0" placeholder="points" value="${SS.aim || ""}"></div>
@@ -37,21 +35,21 @@ async function tabStrategy(w, open) {
 
   </div>
     <div id="p-rec"></div>
-  <div class="anchbar"><a href="#s-plan" data-a="s-plan">1 Plan</a><a href="#s-scoring" data-a="s-scoring">2 Scoring</a><a href="#s-fin" data-a="s-fin">3 Finishers</a><a href="#s-pace" data-a="s-pace">4 Pace</a><a href="#s-me" data-a="s-me">5 Your games</a><a href="#s-safe" data-a="s-safe">6 Safety</a><a href="#s-stop" data-a="s-stop">7 Keep playing?</a></div>
+  <div class="anchbar"><a href="#s-plan" data-a="s-plan">1 Plan</a><a href="#s-scoring" data-a="s-scoring">2 Scoring</a><a href="#s-fin" data-a="s-fin">3 Finishers</a><a href="#s-pace" data-a="s-pace">4 Pace</a><a href="#s-me" data-a="s-me">5 Your games</a><a href="#s-safe" data-a="s-safe">6 Estimate</a><a href="#s-stop" data-a="s-stop">7 Keep playing?</a></div>
   ${sec(1, "s-plan", "Your plan", "How many points to aim for, and the ways to get there")}<div id="p-plan">${skel(2, 160)}</div>
   ${sec(2, "s-scoring", "What the scoring rewards", "Points per placement and per elimination in this event")}<div id="p-scoring">${skel(1, 160)}</div>
   ${sec(3, "s-fin", "What finishers actually did", "Per-game numbers of real players, from the closest finished event of this gamemode")}<div id="p-fin">${skel(2, 200)}</div>
   ${sec(4, "s-pace", "Pace tracker", "Where you should be after each game")}<div id="p-pace">${skel(1, 260)}</div>
   ${sec(5, "s-me", "Your games", "Read from the leaderboard by your Epic name")}<div id="p-me"><div class="card empty">Add your Epic account (top right, or the button above) once and your points and every game you have played here load automatically.</div></div>
-  ${sec(6, "s-safe", "Safety margin", "How much cushion each level of certainty costs")}<div id="p-safe">${skel(1, 260)}</div>
+  ${sec(6, "s-safe", "Most likely cutoff", "One estimate for your target rank")} <div id="p-safe">${skel(1, 260)}</div>
   ${sec(7, "s-stop", "Keep playing or stop?", "Your chance of reaching the cutoff as you play more games")}<div id="p-stop">${skel(1, 260)}</div>`;
   // controls
-  const readPersonal = () => { if (+$("#sconf").value !== SS.conf) SS.confAuto = false; SS.conf = +$("#sconf").value; SS.played = clamp(+$("#spl").value || 0, 0, 99); SS.pts = Math.max(0, +$("#spt").value || 0); SS.aim = Math.max(0, +$("#saim").value || 0); saveSS(); };
+  const readPersonal = () => { SS.played = clamp(+$("#spl").value || 0, 0, 99); SS.pts = Math.max(0, +$("#spt").value || 0); SS.aim = Math.max(0, +$("#saim").value || 0); saveSS(); };
   const apply = async () => { const r = clamp(Math.round(+$("#sx").value || SS.rank), 1, 10000); const changed = r !== SS.rank; SS.rank = r; readPersonal(); $$("[data-sr]").forEach(b => b.classList.toggle("on", +b.dataset.sr === r)); if (changed) await loadRank(); else renderPersonal(); };
   $("#sgo").onclick = apply;
   if ($("#smeb")) $("#smeb").onclick = () => loadMe(false, true);
   if ($("#smeadd")) $("#smeadd").onclick = e => { e.stopPropagation(); acctPop(); };
-  ["sx", "sconf", "spl", "spt", "saim"].forEach(id => $("#" + id).addEventListener(id === "sconf" ? "change" : "change", apply));
+  ["sx", "spl", "spt", "saim"].forEach(id => $("#" + id).addEventListener("change", apply));
   $$("[data-sr]").forEach(b => b.onclick = () => { $("#sx").value = b.dataset.sr; apply(); });
   $$(".anchbar a").forEach(a => a.onclick = e => { e.preventDefault(); $("#" + a.dataset.a).scrollIntoView({ behavior: "smooth" }); });
   // data that does not depend on the rank
@@ -80,16 +78,13 @@ async function loadRank(quiet) {
 }
 function renderPersonal() { renderRec(); renderPlan(); renderPace(); renderMe(); renderSafe(); renderStop(); }
 
-// the cutoff to aim for at the chosen certainty
-function aimPoints(conf) {
+// Use the model's single central estimate unless the player enters a custom aim.
+function aimPoints() {
   const s = SS.d.safety;
   if (SS.aim) return SS.aim;
-  if (!s || s.error) return null;
-  if (s.final) return s.likely;
-  const l = s.ladder.find(x => x.conf === (conf ?? SS.conf)); return l ? l.points : s.likely;
+  return s && !s.error ? s.likely : null;
 }
 const capOf = () => SS.w.match_cap || (SS.d.pace && SS.d.pace.cap) || 12;
-const confLabel = c => (CONFS.find(x => x[0] === c) || [0, Math.round(c * 100) + "%"])[1];
 
 // ---------------------------------------------------------------- time: how many games really fit
 // Game lengths come from /api/tempo: minutes per game (queue + time alive) at each finishing placement.
@@ -129,7 +124,7 @@ function renderPlan() {
     : diff <= 1.1 ? take("", `You need <b>${nd(ppg)} points a game</b> over ~${Gt} games, about what players around #${pr.rank} averaged (<b>${nd(f.pts_per_game)}</b>). Play like a typical finisher.`)
       : take("warn", `You need <b>${nd(ppg)} points a game</b> over ~${Gt} games, <b>${Math.round((diff - 1) * 100)}% more</b> than players around #${pr.rank} averaged (${nd(f.pts_per_game)}). That takes a win or several deep runs with elims.`);
   const kp = `<div class="kpis">
-    ${kpi("Points to aim for", T == null ? "-" : nf(T), SS.aim ? "your own target" : s.final ? "final cutoff" : confLabel(SS.conf).toLowerCase() + " · now " + nf(s.current), "hero")}
+    ${kpi("Points to aim for", T == null ? "-" : nf(T), SS.aim ? "your own target" : s.final ? "final cutoff" : "most likely · now " + nf(s.current), "hero")}
     ${kpi("Games that fit", Gt + " <small>of " + remCap + "</small>", tp ? `about ${fmtMin(gMin(typ))} each at place ${nd(typ, 0)} · ${fmtMin(timeLeftMin())} left` : (SS.played ? SS.played + " played" : "format limit; game lengths unknown"), Gt < remCap ? "bad" : "")}
     ${kpi("Points still needed", need == null ? "-" : nf(need), SS.pts ? "you have " + nf(SS.pts) : "start of event")}
     ${kpi("Needed per game", ppg == null ? "-" : isFinite(ppg) ? nd(ppg) : "∞", f ? "finishers: " + nd(f.pts_per_game) : "")}
@@ -139,16 +134,15 @@ function renderPlan() {
   }
   const lobby = Math.min(tp ? tp.lobby : sc.placement.length + 1, 45), pGrid = Array.from({ length: lobby * 2 - 1 }, (_, i) => 1 + i * 0.5);
   const maxE = Math.min(Math.max(sc.elim_cap || 8, 3), 12);
-  // frontier: for each average placement, the eliminations per game you would need, given the games that fit at that placement
-  const line = conf => {
-    const t = SS.aim && conf === SS.conf ? SS.aim : (s.ladder || []).find(x => x.conf === conf)?.points ?? (s.final ? s.likely : null);
+  // One frontier: the points-per-game needed to reach the most likely estimate.
+  const line = () => {
+    const t = SS.aim || s.likely;
     if (t == null) return null;
     const n = Math.max(0, t - SS.pts);
-    return { conf, data: pGrid.map(p => { const G = gamesFit(p, remCap), g = ppgAt(n, G), e = isFinite(g) ? invElims(sc, g - ptsAtPlace(sc, p)) : null; return { x: e == null ? null : Math.min(e, maxE), y: p, games: G, ppg: g, over: e != null && e > maxE }; }).filter(d => d.x != null) };
+    return { label: SS.aim ? "Your aim" : "Most likely estimate", data: pGrid.map(p => { const G = gamesFit(p, remCap), g = ppgAt(n, G), e = isFinite(g) ? invElims(sc, g - ptsAtPlace(sc, p)) : null; return { x: e == null ? null : Math.min(e, maxE), y: p, games: G, ppg: g, over: e != null && e > maxE }; }).filter(d => d.x != null) };
   };
-  const lines = (SS.aim ? [line(SS.conf)] : [0.5, 0.8, 0.95].map(line)).filter(Boolean);
-  const cols = [SER(2), SER(0), SER(3)];
-  const ds = lines.map((l, i) => ({ type: "line", label: SS.aim ? "Your aim " + nf(SS.aim) : confLabel(l.conf), data: l.data, borderColor: cols[i], backgroundColor: cols[i], borderWidth: l.conf === SS.conf ? 3 : 1.6, borderDash: l.conf === SS.conf ? [] : [6, 4], pointRadius: 0, pointHoverRadius: 4, spanGaps: false, order: 1 }));
+  const lines = [line()].filter(Boolean);
+  const ds = lines.map(l => ({ type: "line", label: l.label, data: l.data, borderColor: SER(0), backgroundColor: SER(0), borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 4, spanGaps: false, order: 1 }));
   if (f && pr.focus.scatter) ds.push({ type: "scatter", label: `Finishers around #${pr.rank}`, data: pr.focus.scatter.map(a => ({ x: a[1], y: a[0], pts: a[2] })), backgroundColor: withAlpha(cssv("--tx2"), .45), borderColor: "transparent", pointRadius: 3.5, pointHoverRadius: 6, order: 2 });
   const ex0 = SS.ex || { p: Math.round(clamp(typ, 1, lobby) * 2) / 2, e: Math.round(clamp(f ? f.elims_per_game : 3, 0, maxE) * 4) / 4 };
   ds.push({ type: "scatter", label: "Your playstyle", data: [{ x: ex0.e, y: ex0.p }], backgroundColor: SER(1), borderColor: cssv("--sf"), borderWidth: 2, pointStyle: "rectRot", pointRadius: 9, pointHoverRadius: 11, order: 0 });
@@ -171,7 +165,7 @@ function renderPlan() {
   }).join("");
   el.innerHTML = head + kp + timeNote + verdict + `
   <div class="grid g3" style="margin-top:16px">${recs}</div>
-  ${chartCard("c-front", "Trade-off: elims against placement", "Reach any point on or beyond a line to hit that certainty", { cls: "tall", zoom: true })}
+  ${chartCard("c-front", "Trade-off: elims against placement", "Reach the line to hit the estimate", { cls: "tall", zoom: true })}
   <div class="card" id="explore"><div class="hd"><h2>Try a playstyle</h2><span class="sub">drag the sliders, click a point on the chart, or click a cell in the grid below</span></div>
     <div class="explore"><div><label>Average placement <span class="rv" id="ex-pv"></span></label><input id="ex-p" type="range" min="1" max="${lobby}" step="0.5"></div><div><label>Average eliminations per game <span class="rv" id="ex-ev"></span></label><input id="ex-e" type="range" min="0" max="${maxE}" step="0.25"></div></div>
     <div class="kpis" id="ex-out" style="margin:14px 0 0"></div></div>
@@ -187,7 +181,7 @@ function renderPlan() {
         plugins: { tooltip: { callbacks: { title: () => "", label: c => c.raw.pts != null ? `A finisher: place ${nd(c.raw.y)}, ${nd(c.raw.x)} elims, ${nd(c.raw.pts)} pts/game` : `${c.dataset.label}: place ${nd(c.raw.y)} with ${nd(c.raw.x)}${c.raw.over ? "+" : ""} elims; about ${c.raw.games} games fit, so ${nd(c.raw.ppg)} points a game` } } },
       }
     }));
-    $("#c-front-tbl").innerHTML = table(["Average placement", "Games that fit", ...lines.map(l => confLabel(l.conf) + " (elims)")], [1, 3, 5, 8, 10, 15, 20, 25].filter(p => p <= lobby).map(p => [p, gamesFit(p, remCap), ...lines.map(l => { const d = l.data.find(x => x.y === p); return d ? nd(d.x) + (d.over ? "+" : "") : "not possible"; })]), ["n", "n", ...lines.map(() => "n")]);
+    $("#c-front-tbl").innerHTML = table(["Average placement", "Games that fit", ...lines.map(l => l.label + " (elims)")], [1, 3, 5, 8, 10, 15, 20, 25].filter(p => p <= lobby).map(p => [p, gamesFit(p, remCap), ...lines.map(l => { const d = l.data.find(x => x.y === p); return d ? nd(d.x) + (d.over ? "+" : "") : "not possible"; })]), ["n", "n", ...lines.map(() => "n")]);
     $("#c-front-take").innerHTML = take("", "For every average placement, the line shows the <b>eliminations per game you would need</b>. It bends because surviving longer costs minutes: you play fewer games, so each one has to score more. Dots are real players who finished near your rank.");
   }
   // playstyle explorer: sliders move a marker on the chart and price that style in points, games and chance
@@ -299,19 +293,7 @@ function renderSafe() {
   const el = $("#p-safe"); if (!el) return; drop("safe");
   const s = SS.d.safety; if (!s) return;
   if (s.error) { el.innerHTML = `<div class="card empty">${esc(s.error)}</div>`; return; }
-  if (s.final) { el.innerHTML = `<div class="card"><p>This event has finished. The final cutoff for top ${nf(s.rank)} was <b>${nf(s.likely)}</b> points.</p></div>`; return; }
-  const L = s.ladder, g = c => L.find(x => x.conf === c).points, d = s.drift;
-  const dl = (v, h) => v == null ? "-" : (v >= 0 ? "+" : "") + nf(v);
-  el.innerHTML = `<div class="kpis">${L.map(l => kpi(Math.round(l.conf * 100) + "% sure", nf(l.points), l.conf === SS.conf ? "your choice" : "+" + nf(l.points - g(0.5)) + " vs likely", l.conf === SS.conf ? "hero" : "")).join("")}</div>
-  <div class="grid g3" style="margin-bottom:16px">${kpi("Cutoff right now", s.current ? nf(s.current) : "not started", "top " + nf(s.rank) + (s.current ? " today" : ""))}${kpi("Model uncertainty", "± " + nd(s.sd_pct) + "%", s.history_events ? "based on " + s.history_events + " past events" : "")}${kpi("Moved recently", d ? dl(d.h1) + " / hour" : "-", d ? dl(d.h3) + " in 3h · " + dl(d.h6) + " in 6h" : "needs a few snapshots")}</div>
-  ${chartCard("c-safe", `Chance that a score is enough for top ${nf(s.rank)}`, `predicted ${nf(s.low)} – ${nf(s.safe)}`, { cls: "", zoom: true })}`;
-  const refs = [{ axis: "x", value: g(0.5), label: "50%", color: cssv("--tx2"), row: 0 }, { axis: "x", value: g(0.8), label: "80%", color: cssv("--tx2"), row: 1 }, { axis: "x", value: g(0.95), label: "95%", color: cssv("--tx2"), row: 2 }];
-  if (s.current) refs.push({ axis: "x", value: s.current, label: "now " + nf(s.current), color: SER(1), row: 3 });
-  const pf = projFinal(); if (pf) refs.push({ axis: "x", value: pf.pts, label: "you ≈ " + nf(pf.pts), color: SER(2), row: 4 });
-  put("safe", mk($("#c-safe"), { type: "line", zoom: "x", click: hit => { const x = Math.round(hit.element.$context.parsed.x); if (x > 0) { SS.aim = x; $("#saim").value = x; saveSS(); renderPersonal(); } }, data: { datasets: [{ label: "Chance the cutoff is at or below this score", data: s.curve.map(c => ({ x: c[0], y: c[1] * 100 })), borderColor: SER(0), backgroundColor: withAlpha(SER(0), .14), fill: true, pointRadius: 0 }] }, options: { scales: { x: { type: "linear", title: { text: "Your final points" }, min: s.curve[0][0], max: s.curve[s.curve.length - 1][0] }, y: { min: 0, max: 100, title: { text: "Chance it is enough (%)" }, ticks: { callback: v => v + "%" } } }, plugins: { legend: { display: false }, tooltip: { callbacks: { title: c => nf(c[0].parsed.x) + " points", label: c => `${c.parsed.y.toFixed(0)}% chance this is enough` } }, refLines: { lines: refs } } } }));
-  $("#c-safe-tbl").innerHTML = table(["Certainty", "Points"], L.map(l => [Math.round(l.conf * 100) + "%", nf(l.points)]), ["", "n"]);
-  const extra = g(0.95) - g(0.5);
-  $("#c-safe-take").innerHTML = take("", `Going from a coin flip (<b>${nf(g(0.5))}</b>) to <b>95% sure</b> (<b>${nf(g(0.95))}</b>) costs <b>${nf(extra)} more points</b> (${pc(extra / g(0.5), 1)}). ${SS.pts && SS.played ? "" : "Enter your progress above to see where you land on this curve."} <b>Click the curve</b> to use that score as your aim.`);
+  el.innerHTML = `<div class="kpis">${kpi(s.final ? "Final cutoff" : "Most likely cutoff", nf(s.likely), "Top " + nf(s.rank), "hero")}</div>`;
 }
 
 // ---------------------------------------------------------------- 6 keep playing?
@@ -383,32 +365,32 @@ function renderStop() {
   if (left === 0 || rem === 0) { cls = "hard"; head = left === 0 ? "No games left" : "No time for another game"; body = `Your ${nf(SS.pts)} points give about a <b>${pct1(p0)}%</b> chance of ${goalName}.`; }
   else if (p0 >= 97) { cls = "stop"; head = "You are very likely already in"; body = `Even with no more games you have about <b>${nd(p0, 0)}%</b> to make ${goalName}. More games only protect against a late jump in the cutoff.`; }
   else if (pAll < 3) { cls = "hard"; head = `Very unlikely: ${pct1(pAll)}%`; body = `In the time you have (about ${med} more game${med === 1 ? "" : "s"}), your median finish is <b>${nf(Q[rem][1])}</b> points, and ${goalName} needs roughly ${nf(T)}. It would take an unusually strong run.`; }
-  else if (sure > 0) { cls = "go"; head = `Play ${sure} more game${sure > 1 ? "s" : ""} to be 95% sure`; body = `Your chance of ${goalName} rises from <b>${pct1(p0)}%</b> now to <b>${nd(P[sure], 0)}%</b> after ${sure} more.${sure < rem ? ` After that, each extra game adds ${nd(marg[sure + 1])}% or less.` : ""}`; }
+  else if (sure > 0) { cls = "go"; head = `Play ${sure} more game${sure > 1 ? "s" : ""} for a strong chance`; body = `Your chance of ${goalName} rises from <b>${pct1(p0)}%</b> now to <b>${nd(P[sure], 0)}%</b> after ${sure} more.${sure < rem ? ` After that, each extra game adds ${nd(marg[sure + 1])}% or less.` : ""}`; }
   else if (dim > 1 && dim < rem) { cls = "go"; head = `Strong gains up to game ${dim - 1}, then it flattens`; body = `Your chance climbs from ${nd(p0, 0)}% to <b>${nd(P[dim - 1], 0)}%</b> over the next ${dim - 1} game${dim - 1 === 1 ? "" : "s"}; games after that add under 1.5% each. All of them: <b>${nd(pAll, 0)}%</b>.`; }
   else { cls = "go"; head = `Keep playing: ${nd(pAll, 0)}% with about ${med} game${med === 1 ? "" : "s"} left`; body = p1 - p0 < 2 && rem > 1 ? `One game alone adds little (${pct1(p0)}% to ${pct1(p1)}%): the chance builds over the whole set of about ${med}. Points never go down, so playing on only costs time.` : `The next game lifts your chance from <b>${pct1(p0)}%</b> to <b>${pct1(p1)}%</b>. Points never go down, so playing on only costs time.`; }
   const finalMed = Q[rem][1];
   el.innerHTML = `<div class="ctrl"><label style="margin:0">Play like</label><select id="slike" style="width:auto;max-width:100%;margin:0">${opts.map(x => `<option value="${x.key}" ${x.key === sel.key ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>
   <div class="verdict ${cls}"><div><div class="big">${head}</div><div>${body}</div></div></div>
   ${timeLimited ? take("warn", `<b>Time, not the format, is your limit.</b> The format allows ${left} more game${left === 1 ? "" : "s"}, but with ${Math.round(budget)} minutes left and games lasting as long as you survive, you will finish about <b>${med}</b> (80% of runs: ${sim.games[0]} to ${sim.games[2]}).`) : ""}
-  <div class="kpis" style="margin-top:12px">${kpi("Chance with 0 more games", pct1(p0) + "%", nf(SS.pts) + " points now")}${kpi("Chance with all you can play", nd(pAll, 0) + "%", "of " + goalName, "hero")}${kpi("Games you will finish", med, `80% of runs: ${sim.games[0]} to ${sim.games[2]}${tp ? "" : " (no timing data)"}`, timeLimited ? "bad" : "")}${kpi("Likely final points", nf(finalMed), "range " + nf(Q[rem][0]) + " – " + nf(Q[rem][2]))}${kpi("Cutoff aimed at", nf(T), fixed != null ? "fixed" : "varies ± " + nd(s.sd_pct) + "%")}</div>
+  <div class="kpis" style="margin-top:12px">${kpi("Chance with 0 more games", pct1(p0) + "%", nf(SS.pts) + " points now")}${kpi("Chance with all you can play", nd(pAll, 0) + "%", "of " + goalName, "hero")}${kpi("Games you will finish", med, `80% of runs: ${sim.games[0]} to ${sim.games[2]}${tp ? "" : " (no timing data)"}`, timeLimited ? "bad" : "")}${kpi("Most likely final points", nf(finalMed))}${kpi("Cutoff aimed at", nf(T), fixed != null ? "your aim" : "model estimate")}</div>
   <div class="card"><div class="hd"><h2>What if I play…</h2><span class="sub">drag to see your chance after that many more games</span></div>
     <div class="explore"><div><label>Extra games <span class="rv" id="sk-v"></span></label><input id="sk" type="range" min="0" max="${rem}" step="1"></div><div class="kpis" id="sk-out" style="margin:0"></div></div></div>
   ${chartCard("c-stop", `Chance of ${goalName}, by extra games played`, "6,000 simulated runs · click a point to set the slider", {})}
   <div class="grid g3">${chartCard("c-stop2", "What each extra game adds", "percentage points of chance", { cls: "short", table: false })}${chartCard("c-stop3", "Where your points could end up", "middle 80% of runs", { cls: "short", table: false })}${chartCard("c-stop4", "How many games you get in", "share of runs", { cls: "short", table: false })}</div>`;
   const xs = Array.from({ length: rem + 1 }, (_, k) => k);
-  put("stop", mk($("#c-stop"), { type: "line", click: hit => { $("#sk").value = hit.index; updK(); }, data: { labels: xs, datasets: [{ label: "Chance", data: P, borderColor: SER(0), backgroundColor: withAlpha(SER(0), .14), fill: true, pointRadius: 3, borderWidth: 3 }] }, options: { scales: { x: { title: { text: "Extra games played" } }, y: { min: 0, max: 100, title: { text: "Chance (%)" }, ticks: { callback: v => v + "%" } } }, plugins: { legend: { display: false }, refLines: { lines: [{ axis: "y", value: 95, label: "95% sure", right: true }] }, tooltip: { callbacks: { title: c => c[0].label + " more games", label: c => `${c.parsed.y.toFixed(0)}% chance` } } } } }));
+  put("stop", mk($("#c-stop"), { type: "line", click: hit => { $("#sk").value = hit.index; updK(); }, data: { labels: xs, datasets: [{ label: "Chance", data: P, borderColor: SER(0), backgroundColor: withAlpha(SER(0), .14), fill: true, pointRadius: 3, borderWidth: 3 }] }, options: { scales: { x: { title: { text: "Extra games played" } }, y: { min: 0, max: 100, title: { text: "Chance (%)" }, ticks: { callback: v => v + "%" } } }, plugins: { legend: { display: false }, refLines: { lines: [] }, tooltip: { callbacks: { title: c => c[0].label + " more games", label: c => `${c.parsed.y.toFixed(0)}% chance` } } } } }));
   const updK = () => {
     const k = clamp(+$("#sk").value, 0, rem); SS.sk = k; $("#sk-v").textContent = k;
     $("#sk-out").innerHTML = kpi("Chance", pct1(P[k]) + "%", k ? (P[k] - P[0] >= 0 ? "+" : "") + nd(P[k] - P[0]) + " vs now" : "no more games", "hero") + kpi("Likely total", nf(Q[k][1]), nf(Q[k][0]) + " – " + nf(Q[k][2]));
-    const ch = Chart.getChart($("#c-stop")); if (ch) { ch.options.plugins.refLines.lines = [{ axis: "y", value: 95, label: "95% sure", right: true }, { axis: "x", value: k, label: k + " more", color: SER(1) }]; ch.update("none"); }
+    const ch = Chart.getChart($("#c-stop")); if (ch) { ch.options.plugins.refLines.lines = [{ axis: "x", value: k, label: k + " more", color: SER(1) }]; ch.update("none"); }
   };
   $("#sk").value = clamp(SS.sk ?? rem, 0, rem); $("#sk").oninput = updK; updK();
   put("stop", mk($("#c-stop2"), { type: "bar", data: { labels: xs.slice(1), datasets: [{ label: "Added chance", data: marg.slice(1).map(v => +v.toFixed(1)), backgroundColor: marg.slice(1).map(v => v < 1.5 ? withAlpha(SER(0), .4) : SER(0)) }] }, options: { scales: { x: { title: { text: "Game" } }, y: { title: { text: "Percentage points" } } }, plugins: { legend: { display: false }, tooltip: { callbacks: { title: c => "Game " + c[0].label, label: c => "+" + c.parsed.y + " points of chance" } } } } }));
-  const cutLines = fixed != null ? [{ axis: "y", value: fixed, label: "cutoff " + nf(fixed), color: cssv("--tx"), right: true }] : [{ axis: "y", value: Math.round(Math.expm1(s.mu)), label: "likely cutoff " + nf(Math.expm1(s.mu)), color: cssv("--tx"), right: true }, { axis: "y", value: s.ladder.find(x => x.conf === 0.95).points, label: "95%: " + nf(s.ladder.find(x => x.conf === 0.95).points), color: cssv("--tx2"), right: true, dash: [2, 4] }];
+  const cutLines = fixed != null ? [{ axis: "y", value: fixed, label: "cutoff " + nf(fixed), color: cssv("--tx"), right: true }] : [{ axis: "y", value: s.likely, label: "most likely cutoff " + nf(s.likely), color: cssv("--tx"), right: true }];
   put("stop", mk($("#c-stop3"), { type: "line", data: { labels: xs, datasets: [{ label: "10%", data: Q.map(q => q[0]), borderColor: "transparent", pointRadius: 0, fill: false }, { label: "Middle 80% of runs", data: Q.map(q => q[2]), borderColor: "transparent", backgroundColor: withAlpha(SER(0), .2), pointRadius: 0, fill: "-1" }, { label: "Median", data: Q.map(q => q[1]), borderColor: SER(0), backgroundColor: SER(0), borderWidth: 3, pointRadius: 2 }] }, options: { scales: { x: { title: { text: "Extra games played" } }, y: { title: { text: "Your total points" } } }, plugins: { legend: { labels: { filter: i => i.text !== "10%" } }, refLines: { lines: cutLines }, tooltip: { callbacks: { title: c => c[0].label + " more games", label: c => `${c.dataset.label === "Middle 80% of runs" ? "90th percentile" : c.dataset.label === "10%" ? "10th percentile" : c.dataset.label}: ${nf(c.parsed.y)}` } } } } }));
   put("stop", mk($("#c-stop4"), { type: "bar", data: { labels: xs, datasets: [{ label: "Share of runs", data: sim.hist.slice(0, rem + 1).map(v => +v.toFixed(1)), backgroundColor: SER(1) }] }, options: { scales: { x: { title: { text: "Games finished" } }, y: { title: { text: "% of runs" }, ticks: { callback: v => v + "%" } } }, plugins: { legend: { display: false }, tooltip: { callbacks: { title: c => c[0].label + " games", label: c => c.parsed.y + "% of runs" } } } } }));
   $("#c-stop-tbl").innerHTML = table(["Extra games", "Chance", "Adds", "10%", "Median", "90%"], xs.map(k => [k, nd(P[k], 0) + "%", k ? "+" + nd(marg[k]) : "", nf(Q[k][0]), nf(Q[k][1]), nf(Q[k][2])]), ["n", "n", "n", "n", "n", "n"]);
-  $("#c-stop-take").innerHTML = take("", `Each run picks how well you play, plays games from real results (each one lasting as long as that finish really takes), stops when the window closes, and compares your total with a cutoff drawn from the prediction${fixed != null ? "" : ` (±${nd(s.sd_pct)}%)`}. ${sel.mode === "band" ? "Players are real finishers from the selected group, so it includes strong and weak runs." : sel.mode === "blend" ? `Your ${own.n} games count against ${PRIOR_GAMES} games of finisher form, so a short hot or cold start does not dominate.` : "Only your own games so far set your pace, so a short start can mislead."} It assumes you start the next game right away.`);
+  $("#c-stop-take").innerHTML = take("", `Each run picks how well you play, plays games from real results (each one lasting as long as that finish really takes), stops when the window closes, and compares your total with a cutoff drawn from the prediction${fixed != null ? "" : ""}. ${sel.mode === "band" ? "Players are real finishers from the selected group, so it includes strong and weak runs." : sel.mode === "blend" ? `Your ${own.n} games count against ${PRIOR_GAMES} games of finisher form, so a short hot or cold start does not dominate.` : "Only your own games so far set your pace, so a short start can mislead."} It assumes you start the next game right away.`);
   $("#slike").onchange = e => { SS.like = e.target.value; saveSS(); renderStop(); };
   styleCompare(el, pooledFrom, base, { left, budget, fixed, s, tp, goalName, own });
 }
@@ -522,17 +504,6 @@ function renderRec() {
   if (!sc || !pr || !s) { shell('<div class="skel" style="height:140px;margin-top:12px"></div>'); return; }
   if (sc.error || pr.error) { el.innerHTML = ""; return; }
   const f = pr.focus, cap = capOf(), remCap = Math.max(0, cap - SS.played), left = timeLeftMin(), scat = f.scatter || [];
-  const gTyp = gamesFit(typicalPlace(), remCap);
-  // ---- how realistic is each certainty level, with the games that fit in the time left
-  const ladder = !SS.aim && !s.final && !s.error && s.ladder ? [0.5, 0.8, 0.95].map(c => ({ conf: c, pts: s.ladder.find(x => x.conf === c).points })) : null;
-  const reach = pts => scat.length ? scat.filter(a => SS.pts + a[2] * gamesFit(a[0], remCap) >= pts).length / scat.length : null;
-  let tiers = null, recConf = null;
-  if (ladder) {
-    tiers = ladder.map(t => ({ ...t, ppg: gTyp ? Math.max(0, t.pts - SS.pts) / gTyp : Infinity, share: reach(t.pts) }));
-    const ok = tiers.filter(t => t.share != null && t.share >= 0.35);
-    recConf = ok.length ? ok[ok.length - 1].conf : 0.5;
-    if (SS.confAuto && SS.conf !== recConf) { SS.conf = recConf; const sel = $("#sconf"); if (sel) sel.value = recConf; setTimeout(renderPersonal, 0); }
-  }
   const T = aimPoints();
   if (T == null) { shell(`<p class="sub2">${esc(s.error || "No cutoff estimate yet.")} Type a number in "Aim for" above and a plan appears here.</p>`); return; }
   // ---- search playstyles (average placement p, average elims e) that reach the target in the games that fit
@@ -547,12 +518,9 @@ function renderRec() {
   const styles = { survive: maxE ? worst(eLo) : null, rec, aggro: maxE ? worst(eHi) : null };
   if (!sc.per_elim) styles.survive = styles.aggro = null;
   const key = styles[SS.style] ? SS.style : "rec", cur = styles[key];
-  const confTxt = SS.aim ? "your aim" : s.final ? "the final cutoff" : confLabel(SS.conf).toLowerCase();
-  const tierHtml = tiers ? `<div style="margin:12px 0 4px"><div class="small" style="margin-bottom:6px"><b>1 · Choose your certainty.</b> With ${fm(left)} left, about ${gTyp} game${gTyp === 1 ? "" : "s"} fit at a typical finisher's placement. Share = finishers near #${pr.rank} who reached the points at their own pace.${tiers.every(t => t.share != null && t.share < 0.35) ? " <b>Every level is a stretch</b>, so the lowest is the most realistic." : ""}</div><div class="tiers">${tiers.map(t => `<button class="tier ${t.conf === SS.conf ? "on" : ""}" data-tier="${t.conf}"><b>${confLabel(t.conf)}${t.conf === recConf ? '<span class="rtag">best fit</span>' : ""}</b><div class="big">${nf(t.pts)}</div><small>${isFinite(t.ppg) ? nd(t.ppg) + " a game" : "no time left"} · ${t.share == null ? "?" : pc(t.share)} reach it</small></button>`).join("")}</div></div>` : "";
   if (!cur) {
     // nothing reaches the target: say so and find what does
-    const best = tiers ? [...tiers].reverse().find(t => { for (const p of PS) for (const e of ES) if (ev(p, e).total >= t.pts) return true; return false; }) : null;
-    shell(`<div class="headline">${nf(T)} points is out of reach in the time left</div><p class="sub2">Even winning every game with plenty of elims, about ${gamesFit(1, remCap)} games cannot add up to ${nf(T)}. ${best ? `The highest level still reachable is <b>${confLabel(best.conf)}</b> at ${nf(best.pts)} points.` : "Lower your aim, or pick a lower rank."}</p>${tierHtml}`);
+    shell(`<div class="headline">${nf(T)} points is out of reach in the time left</div><p class="sub2">Even winning every game with plenty of elims, about ${gamesFit(1, remCap)} games cannot add up to the most likely estimate. Lower your target rank or enter a custom aim.</p>`);
     bindRec(); return;
   }
   // ---- the plan for the chosen style
@@ -580,7 +548,7 @@ function renderRec() {
     const state = SS.pts >= hi_ ? "ahead" : SS.pts >= lo_ ? "on" : "behind";
     now = `After ${SS.played} game${SS.played === 1 ? "" : "s"}, finishers on the path to ${nf(T)} typically had <b>${nf(mid_)}</b> (middle half: ${nf(lo_)} to ${nf(hi_)}). You have <b>${nf(SS.pts)}</b>, so you are <b>${state === "ahead" ? "ahead of" : state === "on" ? "on" : "behind"}</b> that path. ${state === "ahead" ? "Protect your placement: a deep run now costs little." : state === "on" ? "Keep the recommended style." : (styles.aggro ? "Switch to the <b>Aggressive</b> style for the next games: you need the points, not the placement." : "You need more points per game than your current style gives.")}`;
   }
-  const sure = s.final || SS.aim ? T : (s.ladder || []).find(x => x.conf === 0.95)?.points ?? T;
+
   const m = SS.me && SS.me.found && SS.me.games_played >= 1 ? SS.me : null;
   let mine = "";
   if (m) {
@@ -593,18 +561,16 @@ function renderRec() {
     ["Playstyle", `${["survive", "rec", "aggro"].map(card).join("").replace(/^/, '<div class="styles" style="margin-top:6px">') + "</div>"}<div class="small" style="margin-top:6px">${key === "survive" ? "Fewer elims, so you must place deeper. You play fewer games because you survive longer." : key === "aggro" ? "More elims and earlier deaths: shorter games, so more of them fit, but placement points are lower." : `Real finishers near #${pr.rank} average place ${nd(fp)} with ${nd(fe)} elims; this is the nearest style that reaches the target.`} Click a style to compare, or use <a href="#explore" onclick="document.getElementById('explore').scrollIntoView({behavior:'smooth'});return false">Try a playstyle</a>.</div>`],
     ["Time", limitTxt + timeTxt],
     ["Checkpoints", `Your total points should read about: <div class="cps">${cps}</div><div class="small" style="margin-top:6px">${halfShare != null ? `Finishers collect points early: by the halfway game they already have about <b>${pc(halfShare)}</b> of the total, so do not plan an even split. ` : ""}If you are more than one game's worth (${nd(ppg, 0)}) behind a checkpoint, move to the <b>Aggressive</b> style; if you are ahead, protect your placement.</div>`],
-    ["When to stop", `Once you pass <b>${nf(sure)}</b> points you are about 95% sure${SS.aim ? "" : " of the rank"}, and more games add little. ${tiers ? `The 95% level costs ${nf(tiers[2].pts - tiers[0].pts)} more points than a coin flip.` : ""}`],
+    ["When to stop", `Once you pass <b>${nf(T)}</b> points, you have reached the most likely cutoff estimate. The actual cutoff may differ; keep playing if you want more points.`],
   ];
   if (mine) steps.push(["You", mine]);
   if (now) steps.unshift(["Right now", now]);
   shell(`<div class="headline">Aim for ${nf(T)} points: about ${G} game${G === 1 ? "" : "s"} at ${nd(ppg, 0)} points each</div>
-    <p class="sub2">Play for <b>top ${Math.max(1, Math.round(cur.p))}</b> with about <b>${nd(cur.e, 1)} elims</b> a game${need !== T ? ` (you already have ${nf(SS.pts)})` : ""}. That is ${SS.aim ? "your own aim" : s.final ? "the final cutoff" : "the " + confTxt + " level for top " + nf(SS.rank)}, ${f.pts_per_game ? (ppg > f.pts_per_game * 1.1 ? `${Math.round((ppg / f.pts_per_game - 1) * 100)}% harder than what finishers near #${pr.rank} averaged (${nd(f.pts_per_game, 0)})` : ppg < f.pts_per_game * 0.9 ? `easier than what finishers near #${pr.rank} averaged (${nd(f.pts_per_game, 0)})` : `about what finishers near #${pr.rank} averaged (${nd(f.pts_per_game, 0)})`) : ""}.</p>
-    ${tierHtml}
-    <ol class="steps">${steps.map(([k, html], i) => `<li><span class="n">${i + (tiers ? 2 : 1)}</span><div style="min-width:0;flex:1"><b class="k">${k}</b>${html}</div></li>`).join("")}</ol>
-    <details class="tv" style="margin-top:8px"><summary>Where these numbers come from</summary><div class="small" style="margin-top:6px">Cutoff: ${s.final ? "the final result" : SS.aim ? "your own aim" : `the model's prediction for top ${nf(SS.rank)} (${nf(s.low)} to ${nf(s.safe)}, ${confLabel(SS.conf).toLowerCase()} = ${nf(T)})`}. Games: ${tp ? `how long a game lasts at each finishing place, measured from ${nf(tp.samples)} real consecutive games` : "the format limit (game lengths unknown)"}, within the ${fm(left)} left. Points: this event's scoring rules. Style: ${scat.length} real finishers around #${pr.rank} (${esc(pr.note)})${m ? `. Your own ${m.games_played} games from the leaderboard.` : "."}</div></details>`);
+    <p class="sub2">Play for <b>top ${Math.max(1, Math.round(cur.p))}</b> with about <b>${nd(cur.e, 1)} elims</b> a game${need !== T ? ` (you already have ${nf(SS.pts)})` : ""}. That is ${SS.aim ? "your own aim" : s.final ? "the final cutoff" : "the most likely cutoff estimate for top " + nf(SS.rank)}, ${f.pts_per_game ? (ppg > f.pts_per_game * 1.1 ? `${Math.round((ppg / f.pts_per_game - 1) * 100)}% harder than what finishers near #${pr.rank} averaged (${nd(f.pts_per_game, 0)})` : ppg < f.pts_per_game * 0.9 ? `easier than what finishers near #${pr.rank} averaged (${nd(f.pts_per_game, 0)})` : `about what finishers near #${pr.rank} averaged (${nd(f.pts_per_game, 0)})`) : ""}.</p>
+    <ol class="steps">${steps.map(([k, html], i) => `<li><span class="n">${i + 1}</span><div style="min-width:0;flex:1"><b class="k">${k}</b>${html}</div></li>`).join("")}</ol>
+    <details class="tv" style="margin-top:8px"><summary>Where these numbers come from</summary><div class="small" style="margin-top:6px">Cutoff: ${s.final ? "the final result" : SS.aim ? "your own aim" : `the model's most likely estimate for top ${nf(SS.rank)}: ${nf(T)} points`}. Games: ${tp ? `how long a game lasts at each finishing place, measured from ${nf(tp.samples)} real consecutive games` : "the format limit (game lengths unknown)"}, within the ${fm(left)} left. Points: this event's scoring rules. Style: ${scat.length} real finishers around #${pr.rank} (${esc(pr.note)})${m ? `. Your own ${m.games_played} games from the leaderboard.` : "."}</div></details>`);
   bindRec();
 }
 function bindRec() {
-  $$("#p-rec [data-tier]").forEach(b => b.onclick = () => { SS.conf = +b.dataset.tier; SS.confAuto = false; const sel = $("#sconf"); if (sel) sel.value = SS.conf; saveSS(); renderPersonal(); });
   $$("#p-rec [data-style]").forEach(b => b.onclick = () => { SS.style = b.dataset.style; renderRec(); });
 }

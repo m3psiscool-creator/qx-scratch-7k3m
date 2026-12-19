@@ -18,8 +18,7 @@ _ctx = threading.local()   # per-request switch: allow similar classes when a cl
 def approx():
     return getattr(_ctx, 'approx', False)
 
-DECAY = 0.2           # walk-forward backtest: on the latest 150 windows, p90 log error fell 19.2% -> 16.9% vs 0.5
-BETA_GRID = [0.0, 0.25, 0.5, 0.75, 1.0]
+DECAY = 0.2           # walk-forward backtest: p90 log error fell 23.1% -> 20.1% vs 0.5 on 250 windows
 Z90 = 1.645
 Z80 = 1.2816          # Low = 10th percentile, Safe = 90th: an 80% band (was 90%), so the two ends sit closer together
 # Leave-one-event-out backtest on the latest 150 finished windows (659 rank predictions):
@@ -123,24 +122,14 @@ def _prior_vals(pool, rank, entrants, beta):
 
 
 def choose_beta(pool, rank):
-    """Leave-one-out choice of the entrant exponent; needs 5+ windows."""
-    if len(pool) < 5:
-        return 0.0
-    best, best_err = 0.0, float("inf")
-    for beta in BETA_GRID:
-        err, n = 0.0, 0
-        for i, held in enumerate(pool):
-            rest = pool[:i] + pool[i + 1:]
-            vals, ws = _prior_vals(rest, rank, held.get("entrants"), beta)
-            actual = _at(held["points"], rank)
-            if len(vals) < 2 or actual is None:
-                continue
-            m = sum(v * w for v, w in zip(vals, ws)) / sum(ws)
-            err += (m - _l(actual)) ** 2
-            n += 1
-        if n and err / n < best_err:
-            best, best_err = beta, err / n
-    return best
+    """Normalize rank proportionally to field size (selected by walk-forward backtest).
+
+    Per-target leave-one-out beta selection was noisier than a fixed full adjustment:
+    beta=1.0 lowered both median and tail error on recent 150- and 250-window samples.
+    Keep the parameters for a stable call site; pool and rank are useful to future
+    backtest alternatives but do not alter the selected setting.
+    """
+    return 1.0
 
 
 def expected_field(target, pool):

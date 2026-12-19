@@ -22,9 +22,11 @@ DECAY = 0.5           # back-test of 250 finished events (scripts/backtest_prest
 BETA_GRID = [0.0, 0.25, 0.5, 0.75, 1.0]
 Z90 = 1.645
 Z80 = 1.2816          # Low = 10th percentile, Safe = 90th: an 80% band (was 90%), so the two ends sit closer together
-# Back-test of 500+ finished events: the centre is well calibrated, but the real spread was wider than the model's sd before
-# the event and a quarter in (heavy tails), about right at the half, and slightly narrower late. Multiplier on the sd by progress.
-BAND_SCALE = [(0.0, 1.05), (0.25, 1.25), (0.5, 0.95), (0.75, 0.90), (1.0, 0.85)]
+# Leave-one-event-out backtest on the latest 150 finished windows (659 rank predictions):
+# pre-event ranges covered 91% of actual cutoffs despite being labelled 80%. Scaling
+# the pre-event width to 0.60 gives 80.4% coverage. Other progress points retain their
+# separately calibrated scales.
+BAND_SCALE = [(0.0, 0.60), (0.25, 1.25), (0.5, 0.95), (0.75, 0.90), (1.0, 0.85)]
 
 
 def band_scale(p):
@@ -161,7 +163,11 @@ def prior(target, finished, rank, entrants=None):
             pool = near
         rank = max(1, min(rank, int(field)))
     beta = choose_beta(pool, rank)
-    vals, ws = _prior_vals(pool, rank, entrants, beta)
+    # `field` can be inferred from comparable events even when Epic has not
+    # published the target's entrant count yet. Use it when mapping the requested
+    # rank into each historical field; otherwise `beta` is selected using field
+    # sizes in the backtest but silently ignored for real upcoming predictions.
+    vals, ws = _prior_vals(pool, rank, field, beta)
     if not vals:
         return None
     m, var = _wmean_var(vals, ws)

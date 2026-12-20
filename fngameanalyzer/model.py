@@ -8,6 +8,7 @@ import json
 import math
 import random
 import statistics
+from functools import lru_cache
 
 from . import classify, rules
 import threading
@@ -436,6 +437,48 @@ def rescored_prior(target, finished, rank, entrants=None, calibrate=True):
             "backtest_n": cal_n}
 
 
+@lru_cache(maxsize=8)
+def _finished_series(window_id):
+    from . import storage
+    return storage.series(window_id)
+
+
+def _regional_pace(target, snapshot, finished, rank):
+    """Growth at the same rank and elapsed time in the completed EU edition."""
+    if (not snapshot or target.get("family") != "SKINCUP" or target.get("region") != "NAE"
+            or classify.of(target) not in ("br duo", "br trio") or not target["window_id"].endswith("_NAE")):
+        return None
+    elapsed = snapshot["ts"] - target["begin"]
+    duration = target["end"] - target["begin"]
+    current = _at(snapshot["points"], rank)
+    if not current or not duration * 0.25 <= elapsed < duration:
+        return None
+    sibling_id = target["window_id"][:-4] + "_EU"
+    sibling = next((w for w in finished if w["window_id"] == sibling_id), None)
+    if (not sibling or not sibling.get("final") or sibling["end"] > target["begin"]
+            or sibling["end"] - sibling["begin"] != duration or not _fmt(target)
+            or _fmt(sibling) != _fmt(target) or classify.of(sibling) != classify.of(target)):
+        return None
+    final = _at(sibling["points"], rank)
+    when = sibling["begin"] + elapsed
+    sample = min(_finished_series(sibling_id), key=lambda s: abs(s["ts"] - when), default=None)
+    if not final or not sample or abs(sample["ts"] - when) > 150:
+        return None
+    board = sample["p"]
+    observed = board.get(str(rank))
+    if observed is None:
+        ranks = sorted(int(k) for k in board)
+        lo = max((k for k in ranks if k < rank), default=None)
+        hi = min((k for k in ranks if k > rank), default=None)
+        if lo is None or hi is None or not board[str(hi)] or not board[str(lo)]:
+            return None
+        fraction = math.log(rank / lo) / math.log(hi / lo)
+        observed = board[str(lo)] + fraction * (board[str(hi)] - board[str(lo)])
+    if observed and 0 < observed <= final:
+        return current * final / observed
+    return None
+
+
 def predict(target, finished, rank, entrants=None, snapshot=None, snaps_by_window=None, now=None):
     pr = prior(target, finished, rank, entrants)
     method = ("same-format history" if _fmt(target) is not None
@@ -455,6 +498,12 @@ def predict(target, finished, rank, entrants=None, snapshot=None, snaps_by_windo
     ws = [(name, e) for name, e in (("history", pr), ("live", lv)) if e]
     tot = sum(1 / e["var"] for _, e in ws)
     parts = {name: {"likely": f(e["mean"]), "weight": round(1 / e["var"] / tot, 2)} for name, e in ws}
+    pace = _regional_pace(target, snapshot, finished, rank)
+    if pace is not None:
+        m = (m + _l(pace)) / 2
+        for part in parts.values():
+            part["weight"] /= 2
+        parts["EU live pace"] = {"likely": round(pace), "weight": 0.5}
     return {
         "rank": rank, "low": f(m - Z80 * sd), "likely": f(m), "safe": f(m + Z80 * sd),
         "sd": round(sd, 4), "band": "80%",

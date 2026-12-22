@@ -26,7 +26,7 @@ setInterval(() => { countdowns(); const c = $("#clock"); if (c) c.textContent = 
 // ---------------------------------------------------------------- shell: navigation, theme, region
 const NAV = [
   { g: "", items: [["home", "Home", "home", "#/"]] },
-  { g: "Plan", items: [["strategy", "Strategy", "target", "#/strategy"], ["me", "My results", "user", "#/me"], ["plans", "Pro", "bolt", "#/plans"], ["invite", "Invite", "user", "#/invite"], ["drops", "Dropspots", "map", "#/drops"], ["map", "Map", "layers", "#/map"], ["droplab", "Droplab", "pin", "#/droplab"], ["rotations", "Rotations", "route", "#/rotations"], ["schedule", "Schedule", "cal", "#/schedule"], ["fncs", "FNCS", "trophy", "#/fncs"]] },
+  { g: "Plan", items: [["strategy", "Strategy", "target", "#/strategy"], ["me", "My results", "user", "#/me"], ["replays", "Replay uploads", "layers", "#/replays"], ["plans", "Pro", "bolt", "#/plans"], ["invite", "Invite", "user", "#/invite"], ["drops", "Dropspots", "map", "#/drops"], ["map", "Map", "layers", "#/map"], ["droplab", "Droplab", "pin", "#/droplab"], ["rotations", "Rotations", "route", "#/rotations"], ["schedule", "Schedule", "cal", "#/schedule"], ["fncs", "FNCS", "trophy", "#/fncs"]] },
   { g: "Research", items: [["archive", "Archive", "archive", "#/archive"], ["classes", "Gamemodes", "layers", "#/classes"], ["players", "Players", "user", "#/players"]] },
 ];
 const MOBILE = ["home", "strategy", "schedule", "archive"];
@@ -866,6 +866,7 @@ async function route() {
   const h = location.hash.replace(/^#\/?/, ""), parts = h.split("/"), p = currentPage();
   trackView(sessionOk() || PUBLIC_PAGES.includes(p) ? p : "");
   document.title = "FNCS Lab";
+  if (!sessionOk() && p === "replays") sessionStorage.setItem("after", location.hash);
   if (!sessionOk() && p === "droplab") sessionStorage.setItem("after", "#/droplab");   // go there once signed in
   if (!sessionOk() && p === "join") sessionStorage.setItem("after", "#/" + h);
   if (!sessionOk()) { window.scrollTo(0, 0); if (!PUBLIC_PAGES.includes(p)) return landing(); publicPage(p); if (p === "plans") await plansPanel(); return; }   // everything else is for signed-in visitors only
@@ -887,6 +888,7 @@ async function route() {
     else if (page === "drops") await dropsPage(arg);
     else if (page === "map") await mapPage(arg);
     else if (page === "rotations") await rotationsPage(arg);
+    else if (page === "replays") await personalReplayPage(arg);
     else if (page === "droplab") await droplabPage();
     else if (page === "join") await joinPage(arg);
     else if (page === "invite") await invitePage();

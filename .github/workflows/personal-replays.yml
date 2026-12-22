@@ -1,0 +1,47 @@
+name: Personal replay reports
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '4,14,24,34,44,54 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: personal-replay-worker
+  cancel-in-progress: false
+jobs:
+  reports:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: queue
+        name: Check for queued uploads
+        env:
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+        run: python worker/personal_queue.py claim
+      - if: steps.queue.outputs.pending == 'yes' || github.event_name == 'workflow_dispatch'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - if: steps.queue.outputs.pending == 'yes' || github.event_name == 'workflow_dispatch'
+        name: Build pinned replay reader
+        run: |
+          git clone https://github.com/Shiqan/FortniteReplayDecompressor parser
+          git -C parser checkout 76f74c1
+          dotnet publish worker/personal/Personal.csproj -c Release -o worker/personal/out
+          docker pull mcr.microsoft.com/dotnet/runtime:10.0
+      - if: github.event_name == 'workflow_dispatch'
+        name: Verify a public replay fixture
+        run: |
+          docker run --rm --network=none --read-only --user=65534:65534 --cap-drop=ALL \
+            --tmpfs /tmp -e DOTNET_EnableDiagnostics=0 \
+            -v "$PWD/worker/personal/out:/app:ro" -v "$PWD/parser/src/ConsoleReader/Replays:/examples:ro" \
+            mcr.microsoft.com/dotnet/runtime:10.0 dotnet /app/Personal.dll /examples/season12.replay \
+            | python -c 'import json,sys; s=json.load(sys.stdin)["stats"]; assert (s["kills"],s["damage"],s["taken"])==(7,1042,274)'
+      - if: steps.queue.outputs.pending == 'yes'
+        name: Process private replay uploads
+        env:
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+        run: python worker/personal_queue.py run

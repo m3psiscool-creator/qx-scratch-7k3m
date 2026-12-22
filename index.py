@@ -143,6 +143,15 @@ def _err(e, code=200):
     return JSONResponse({"error": str(e)}, status_code=code)
 
 
+from fngameanalyzer import replay_upload_api
+replay_upload_api.mount(app, _is_admin)
+
+
+@app.get("/personal-replays.js")
+def personal_replays_js():
+    return _file("personal-replays.js", "application/javascript; charset=utf-8")
+
+
 def _paywall_check(path, query, user):
     """A 402 answer if this signed-in visitor may not have this data, else None. Fails closed."""
     try:

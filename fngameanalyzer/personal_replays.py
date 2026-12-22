@@ -1,0 +1,211 @@
+"""Private player replay records and short-lived, bounded upload staging."""
+
+import contextlib
+import json
+import re
+import time
+import uuid
+
+from . import storage
+
+CHUNK = 1024 * 1024
+MAX_FILE = 64 * CHUNK
+MAX_STAGED = 256 * CHUNK
+LIMIT = 3
+WEEK = 7 * 86400
+MAGIC = bytes.fromhex("7fe2a21c")
+METRICS = ("kills", "damage", "taken", "ratio", "alive", "assists", "revives", "placement")
+
+
+class Problem(Exception):
+    def __init__(self, message, status=400):
+        super().__init__(message)
+        self.status = status
+
+
+@contextlib.contextmanager
+def transaction(write=True):
+    c = storage.db()
+    pg = hasattr(c, "transaction")
+    try:
+        with c.transaction() if pg else c:
+            if write:
+                if pg:
+                    c.execute("SELECT pg_advisory_xact_lock(189371026)")
+                else:
+                    c.execute("BEGIN IMMEDIATE")
+
+            def query(sql, params=()):
+                return c.execute(sql.replace("?", "%s") if pg else sql, params)
+
+            yield query
+    finally:
+        c.close()
+
+
+def cleanup(q, now):
+    cond = "status IN ('uploading','queued','processing') AND until_ts<=? AND (status!='processing' OR attempts>=3)"
+    q(
+        "DELETE FROM personal_replay_parts WHERE replay IN (SELECT id FROM personal_replays WHERE "
+        + cond
+        + ")",
+        (now,),
+    )
+    q("UPDATE personal_replays SET status='expired',lease=NULL WHERE " + cond, (now,))
+
+
+def week_start(now):
+    return ((now + 3 * 86400) // WEEK) * WEEK - 3 * 86400
+
+
+def used(q, owner, now):
+    return q(
+        "SELECT count(*) FROM personal_replays WHERE owner=? AND created>=? AND status NOT IN ('failed','expired') "
+        "AND (status!='uploading' OR until_ts>?)",
+        (owner, week_start(now), now),
+    ).fetchone()[0]
+
+
+def history(owner):
+    now = int(time.time())
+    with transaction(False) as q:
+        rows = q(
+            "SELECT id,created,status,until_ts FROM personal_replays WHERE owner=? ORDER BY created DESC,id LIMIT 100",
+            (owner,),
+        ).fetchall()
+        return {
+            "remaining": max(0, LIMIT - used(q, owner, now)),
+            "reset": week_start(now) + WEEK,
+            "items": [
+                {
+                    "id": i,
+                    "created": t,
+                    "status": "expired" if s == "uploading" and end <= now else s,
+                }
+                for i, t, s, end in rows
+            ],
+        }
+
+
+def report(owner, rid):
+    with transaction(False) as q:
+        row = q(
+            "SELECT created,status,selected,result,until_ts FROM personal_replays WHERE id=? AND owner=?",
+            (rid, owner),
+        ).fetchone()
+    if not row:
+        raise Problem("Replay not found.", 404)
+    created, status, selected, result, end = row
+    return {
+        "id": rid,
+        "created": created,
+        "status": "expired" if status == "uploading" and end <= time.time() else status,
+        "selected": json.loads(selected),
+        "result": json.loads(result) if result else None,
+    }
+
+
+def begin(owner, size, digest, selected):
+    if not 8 <= size <= MAX_FILE or not re.fullmatch("[0-9a-f]{64}", digest):
+        raise Problem("Choose a completed .replay file up to 64 MiB.")
+    if not selected or not set(selected) <= set(METRICS):
+        raise Problem("Select at least one supported statistic.")
+    now = int(time.time())
+    with transaction() as q:
+        cleanup(q, now)
+        old = q(
+            "SELECT id,status FROM personal_replays WHERE owner=? AND digest=?", (owner, digest)
+        ).fetchone()
+        if old and old[1] != "expired":
+            return {"id": old[0], "status": old[1]}
+        if used(q, owner, now) >= LIMIT:
+            raise Problem("All three replay slots for this week are in use.", 429)
+        staged = q(
+            "SELECT COALESCE(SUM(size),0) FROM personal_replays WHERE status IN ('uploading','queued','processing')"
+        ).fetchone()[0]
+        if staged + size > MAX_STAGED:
+            raise Problem("Replay processing is at capacity. Try again later.", 503)
+        attempts = q(
+            "SELECT count(*) FROM personal_replays WHERE owner=? AND created>=?", (owner, week_start(now))
+        ).fetchone()[0]
+        if attempts >= 15:
+            raise Problem("Too many upload attempts this week.", 429)
+        rid = old[0] if old else str(uuid.uuid4())
+        if old:
+            q("DELETE FROM personal_replays WHERE id=?", (rid,))
+        q(
+            "INSERT INTO personal_replays(id,owner,digest,size,created,until_ts,status,selected) VALUES(?,?,?,?,?,?,'uploading',?)",
+            (rid, owner, digest, size, now, now + 3600, json.dumps(list(dict.fromkeys(selected)))),
+        )
+        return {"id": rid, "status": "uploading"}
+
+
+def part(owner, rid, n, data):
+    with transaction() as q:
+        row = q(
+            "SELECT size,status,until_ts FROM personal_replays WHERE id=? AND owner=?", (rid, owner)
+        ).fetchone()
+        if not row or row[1] != "uploading" or row[2] <= time.time():
+            raise Problem("Upload closed. Select the file again to check its status.", 409)
+        size = row[0]
+        if (
+            n < 0
+            or n * CHUNK >= size
+            or len(data) != min(CHUNK, size - n * CHUNK)
+            or (n == 0 and not data.startswith(MAGIC))
+        ):
+            raise Problem("Invalid Fortnite replay chunk.")
+        q(
+            "INSERT INTO personal_replay_parts VALUES(?,?,?) ON CONFLICT(replay,part) DO UPDATE SET data=excluded.data",
+            (rid, n, data),
+        )
+        total = (size + CHUNK - 1) // CHUNK
+        if q("SELECT count(*) FROM personal_replay_parts WHERE replay=?", (rid,)).fetchone()[0] == total:
+            q(
+                "UPDATE personal_replays SET status='queued',until_ts=? WHERE id=?",
+                (int(time.time()) + 86400, rid),
+            )
+            return {"status": "queued"}
+        return {"status": "uploading"}
+
+
+def claim():
+    now = int(time.time())
+    with transaction() as q:
+        cleanup(q, now)
+        row = q(
+            "SELECT id,size,digest FROM personal_replays WHERE status='queued' OR (status='processing' AND until_ts<=?) ORDER BY created LIMIT 1",
+            (now,),
+        ).fetchone()
+        if not row:
+            return {}
+        rid, size, digest = row
+        lease = uuid.uuid4().hex
+        q(
+            "UPDATE personal_replays SET status='processing',lease=?,attempts=attempts+1,until_ts=? WHERE id=?",
+            (lease, now + 900, rid),
+        )
+        return {"id": rid, "lease": lease, "digest": digest, "parts": (size + CHUNK - 1) // CHUNK}
+
+
+def read_part(rid, lease, n):
+    with transaction(False) as q:
+        row = q(
+            "SELECT data FROM personal_replay_parts JOIN personal_replays ON replay=id WHERE id=? AND lease=? AND part=? AND status='processing'",
+            (rid, lease, n),
+        ).fetchone()
+        if not row:
+            raise Problem("Part unavailable.", 404)
+        return bytes(row[0])
+
+
+def finish(rid, lease, result):
+    with transaction() as q:
+        changed = q(
+            "UPDATE personal_replays SET status=?,result=?,lease=NULL WHERE id=? AND lease=? AND status='processing'",
+            ("failed" if "error" in result else "ready", json.dumps(result, allow_nan=False), rid, lease),
+        ).rowcount
+        if not changed:
+            raise Problem("Worker lease expired.", 409)
+        q("DELETE FROM personal_replay_parts WHERE replay=?", (rid,))
+    return {"ok": True}

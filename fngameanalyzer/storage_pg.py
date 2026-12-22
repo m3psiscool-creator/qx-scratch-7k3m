@@ -10,7 +10,9 @@ import psycopg
 URL = (os.environ.get("FNGA_DB_URL") or os.environ.get("NEON2_POSTGRES_URL")
        or os.environ.get("POSTGRES_URL") or os.environ.get("DATABASE_URL"))
 
-SCHEMA = """
+from .replay_schema import REPLAY_SCHEMA
+
+SCHEMA = REPLAY_SCHEMA + """
 CREATE TABLE IF NOT EXISTS windows(
  window_id TEXT PRIMARY KEY, event_id TEXT, family TEXT, region TEXT,
  begin_ts DOUBLE PRECISION, end_ts DOUBLE PRECISION, entrants INTEGER,

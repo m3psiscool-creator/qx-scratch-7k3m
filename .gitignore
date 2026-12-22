@@ -23,3 +23,7 @@ tools/mapfit/cue4/
 tools/mapfit/mapdump/bin/
 tools/mapfit/mapdump/obj/
 work44/
+
+worker/personal/bin/
+worker/personal/obj/
+worker/personal/out/

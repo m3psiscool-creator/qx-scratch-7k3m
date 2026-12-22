@@ -4,7 +4,9 @@ import time
 
 from . import config
 
-SCHEMA = """
+from .replay_schema import REPLAY_SCHEMA
+
+SCHEMA = REPLAY_SCHEMA + """
 CREATE TABLE IF NOT EXISTS windows(
  window_id TEXT PRIMARY KEY, event_id TEXT, family TEXT, region TEXT,
  begin REAL, end REAL, entrants INTEGER, points TEXT, games TEXT, final INTEGER DEFAULT 0);

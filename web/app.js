@@ -29,7 +29,7 @@ const NAV = [
   { g: "Plan", items: [["tournaments", "Tournaments", "target", "#/tournaments"], ["me", "My results", "user", "#/me"], ["replays", "Replay uploads", "layers", "#/replays"], ["plans", "Pro", "bolt", "#/plans"], ["invite", "Invite", "user", "#/invite"], ["drops", "Dropspots", "map", "#/drops"], ["map", "Map", "layers", "#/map"], ["droplab", "Droplab", "pin", "#/droplab"], ["rotations", "Rotations", "route", "#/rotations"], ["fncs", "FNCS", "trophy", "#/fncs"]] },
   { g: "Research", items: [["archive", "Archive", "archive", "#/archive"], ["classes", "Gamemodes", "layers", "#/classes"], ["players", "Players", "user", "#/players"]] },
 ];
-const MOBILE = ["home", "strategy", "schedule", "archive"];
+const MOBILE = ["home", "tournaments", "archive"];
 const flat = NAV.flatMap(g => g.items);
 $("#nav").innerHTML = NAV.map(g => (g.g ? `<div class="navgrp">${g.g}</div>` : "") + g.items.map(([k, l, i, h]) => `<a href="${h}" data-p="${k}">${icon(i)}<span>${l}</span></a>`).join("")).join("");
 $("#mnav").innerHTML = MOBILE.map(k => { const [, l, i, h] = flat.find(x => x[0] === k); return `<a href="${h}" data-p="${k}">${icon(i)}<span>${l}</span></a>`; }).join("") + `<a href="javascript:void 0" id="morebtn" data-p="more">${icon("more")}<span>More</span></a>`;
@@ -41,8 +41,8 @@ $("#morebtn").onclick = e => {
   document.body.appendChild(d);
 };
 document.addEventListener("click", e => { const p = $(".more-pop"); if (p) p.remove(); });
-function setNav(page, tab) {
-  const main = { t: tab === "strategy" ? "strategy" : "schedule", player: "players", class: "classes" }[page] || page;
+function setNav(page) {
+  const main = { t: "tournaments", schedule: "tournaments", player: "players", class: "classes" }[page] || page;
   $$("#nav a, #mnav a[data-p]").forEach(a => a.classList.toggle("on", a.dataset.p === main || (a.dataset.p === "more" && !MOBILE.includes(main) && main !== "home")));
 }
 // theme: dark (default) -> light -> auto (follow the system)
@@ -872,7 +872,7 @@ async function route() {
   if (!sessionOk()) { window.scrollTo(0, 0); if (!PUBLIC_PAGES.includes(p)) return landing(); publicPage(p); if (p === "plans") await plansPanel(); return; }   // everything else is for signed-in visitors only
   if (PUBLIC_PAGES.includes(p)) { window.scrollTo(0, 0); setNav(p); publicPage(p); if (p === "plans") { await plansPanel(parts[1]); if (RETURN_TO) { const back = RETURN_TO; RETURN_TO = ""; location.hash = back; } } return; }
   const page = p === "strategy" ? "tournaments" : p || "home", arg = decodeURIComponent(parts.slice(1).join("/"));
-  setNav(page, parts[2]);
+  setNav(page);
   window.scrollTo(0, 0);
   try {
     if (page === "home") { HOME_SIG = ""; await home(); every(30000, () => home(true)); }

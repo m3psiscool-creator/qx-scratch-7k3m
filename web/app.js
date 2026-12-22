@@ -26,7 +26,7 @@ setInterval(() => { countdowns(); const c = $("#clock"); if (c) c.textContent = 
 // ---------------------------------------------------------------- shell: navigation, theme, region
 const NAV = [
   { g: "", items: [["home", "Home", "home", "#/"]] },
-  { g: "Plan", items: [["strategy", "Strategy", "target", "#/strategy"], ["me", "My results", "user", "#/me"], ["replays", "Replay uploads", "layers", "#/replays"], ["plans", "Pro", "bolt", "#/plans"], ["invite", "Invite", "user", "#/invite"], ["drops", "Dropspots", "map", "#/drops"], ["map", "Map", "layers", "#/map"], ["droplab", "Droplab", "pin", "#/droplab"], ["rotations", "Rotations", "route", "#/rotations"], ["schedule", "Schedule", "cal", "#/schedule"], ["fncs", "FNCS", "trophy", "#/fncs"]] },
+  { g: "Plan", items: [["tournaments", "Tournaments", "target", "#/tournaments"], ["me", "My results", "user", "#/me"], ["replays", "Replay uploads", "layers", "#/replays"], ["plans", "Pro", "bolt", "#/plans"], ["invite", "Invite", "user", "#/invite"], ["drops", "Dropspots", "map", "#/drops"], ["map", "Map", "layers", "#/map"], ["droplab", "Droplab", "pin", "#/droplab"], ["rotations", "Rotations", "route", "#/rotations"], ["fncs", "FNCS", "trophy", "#/fncs"]] },
   { g: "Research", items: [["archive", "Archive", "archive", "#/archive"], ["classes", "Gamemodes", "layers", "#/classes"], ["players", "Players", "user", "#/players"]] },
 ];
 const MOBILE = ["home", "strategy", "schedule", "archive"];
@@ -258,7 +258,7 @@ async function strategyHub() {
   const all = (await allWindows()).filter(w => ["live", "games finishing", "upcoming"].includes(w.status) && (!REGION || w.region === REGION));
   const sorted = all.sort((a, b) => rank(a) - rank(b));
   const groups = [["Live now", sorted.filter(w => ACTIVE.includes(w.status))], ["Your favourites", sorted.filter(w => w.status === "upcoming" && isFav(w.window_id))], ["Coming up", sorted.filter(w => w.status === "upcoming" && !isFav(w.window_id)).slice(0, 36)]];
-  app.innerHTML = head("Strategy", "Pick an event to get a plan: the points to aim for, what the scoring rewards, what finishers did, pace, safety margin and whether to keep playing.") +
+  app.innerHTML = head("Tournaments", "Pick a live or upcoming tournament to see its cutoff, scoring and strategy.") +
     `<div class="card"><div class="hd"><h2>How it works</h2></div><div class="grid g3">
       <div class="recipe"><b>1 · Target</b><div>Choose a rank. We predict the cutoff and how sure each level of certainty is.</div></div>
       <div class="recipe"><b>2 · Playstyle</b><div>See how many elims and which placements add up to that cutoff, and what finishers did.</div></div>
@@ -326,7 +326,7 @@ async function tournament(id, tab) {
   TTOP = w.goal ? w.goal.rank : (w.advance && w.advance[0] ? w.advance[0][0] : 100);
   await loadPlan();
   app.innerHTML = `
-  <div class="crumb"><a href="#/schedule">Schedule</a> › ${esc(w.region)}</div>
+  <div class="crumb"><a href="#/tournaments">Tournaments</a> › ${esc(w.region)}</div>
   <div class="card" data-art="${esc(w.window_id)}" data-fam="${esc(w.family)}"><div class="hd" style="margin:0"><div><h1 style="font-size:1.45rem">${star(w.window_id)}${esc(w.name)}</h1>
     <div class="chips" style="margin-top:8px"><span class="pill">${esc(w.region)}</span><span class="pill">${esc(gm(w.category))}</span><span class="pill">${TYPE[w.family]}</span>${pill(w.status)}${w.status === "upcoming" || ACTIVE.includes(w.status) ? `<a class="pill ac" href="${calUrl({ window: w.window_id })}" title="Download a calendar entry with a 30 minute reminder">＋ Calendar</a>` : ""}</div></div>
     <div class="small" style="text-align:right" id="cd"></div></div>${regionChips(w, tab)}<div class="mestrip" id="mestrip"></div><div id="sessions"></div><div id="tparsed"></div></div>
@@ -871,12 +871,12 @@ async function route() {
   if (!sessionOk() && p === "join") sessionStorage.setItem("after", "#/" + h);
   if (!sessionOk()) { window.scrollTo(0, 0); if (!PUBLIC_PAGES.includes(p)) return landing(); publicPage(p); if (p === "plans") await plansPanel(); return; }   // everything else is for signed-in visitors only
   if (PUBLIC_PAGES.includes(p)) { window.scrollTo(0, 0); setNav(p); publicPage(p); if (p === "plans") { await plansPanel(parts[1]); if (RETURN_TO) { const back = RETURN_TO; RETURN_TO = ""; location.hash = back; } } return; }
-  const page = p || "home", arg = decodeURIComponent(parts.slice(1).join("/"));
+  const page = p === "strategy" ? "tournaments" : p || "home", arg = decodeURIComponent(parts.slice(1).join("/"));
   setNav(page, parts[2]);
   window.scrollTo(0, 0);
   try {
     if (page === "home") { HOME_SIG = ""; await home(); every(30000, () => home(true)); }
-    else if (page === "strategy") await strategyHub();
+    else if (page === "tournaments") await strategyHub();
     else if (page === "t") await tournament(decodeURIComponent(parts[1] || ""), parts[2]);
     else if (page === "schedule") await schedule();
     else if (page === "archive") await archive();

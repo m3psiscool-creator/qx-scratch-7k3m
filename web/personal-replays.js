@@ -66,9 +66,10 @@ async function personalReplayPage(id) {
   app.innerHTML = head("Replay uploads", "Your personal Fortnite match reports.") +
     '<section class="card"><h2>Analyze a replay</h2><p><strong>' + data.remaining +
     ' of 3</strong> free games left this week · Resets Monday at 00:00 UTC.</p>' +
-    '<form id="replay-form"><label>Fortnite replay<br><input type="file" accept=".replay" required></label>' +
-    '<p class="small">Up to 64 MiB. Your account keeps the private report. DuoDNA uses eight core stats and available teammate information. The original file is removed after processing.</p>' +
-    '<button class="btn" type="submit">Upload replay</button> <span id="replay-progress" role="status"></span></form></section>' +
+    '<form id="replay-form"><label for="replay-file">Fortnite replay</label>' +
+    '<input id="replay-file" type="file" accept=".replay" aria-describedby="replay-file-hint" required>' +
+    '<p class="small" id="replay-file-hint">.replay file up to 64 MiB. Your account keeps the private report. DuoDNA uses eight core stats and available teammate information. The original file is removed after processing.</p>' +
+    '<div class="replay-actions"><button class="btn" type="submit">Upload replay</button><span id="replay-progress" role="status"></span></div></form></section>' +
     '<section class="card"><h2>Recent replays</h2>' +
     (data.items.map(r => '<p><a href="#/replays/' + esc(r.id) + '">' + esc(fmt(r.created)) +
       '</a> · ' + esc(r.status) + '<br><small>' + esc(r.id) + '</small></p>').join("") || '<p>Your first match report will appear here.</p>') + '</section>';
@@ -76,7 +77,7 @@ async function personalReplayPage(id) {
   const status = $("#replay-progress");
   form.onsubmit = async event => {
     event.preventDefault();
-    const file = form.querySelector('[type=file]').files[0];
+    const file = $("#replay-file", form).files[0];
     const button = form.querySelector('button');
     button.disabled = true;
     try {

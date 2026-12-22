@@ -85,17 +85,26 @@ function replayComparison(result, own, teammates) {
     ...Object.fromEntries(Object.keys(extraReplayLabels).map(key => [key, extras?.[key]])),
     ...player,
     reboots: player.reboots ?? extras?.reboots,
+    recorded_dealt: player.combat?.dealt,
+    recorded_taken: player.combat?.taken,
+    recorded_ratio: player.combat?.ratio,
     recording_seconds: recording == null ? null : recording / 1000
   });
   const players = [
-    playerStats({ name: recorder?.name || "You", ...own }, result.report_stats, result.recording_ms),
+    playerStats({ name: recorder?.name || "You", combat: recorder?.combat, ...own }, result.report_stats, result.recording_ms),
     ...teammates.map(p => playerStats(p, p.report_stats, p.recording_ms))
   ];
+  const hasCombat = players.some(p => p.recorded_dealt != null || p.recorded_taken != null);
   const rows = [
     { key: "kills", label: "Eliminations", bar: true },
-    { key: "damage", label: "Damage dealt", bar: true },
-    { key: "taken", label: "Damage taken", bar: true },
-    { key: "ratio", label: "Damage ratio" },
+    { key: "recorded_dealt", label: "Recorded damage dealt", bar: true },
+    { key: "recorded_taken", label: "Recorded damage taken", bar: true },
+    { key: "recorded_ratio", label: "Recorded damage ratio" },
+    ...(!hasCombat || teammates.some(p => p.damage != null || p.taken != null) ? [
+      { key: "damage", label: "Match summary damage dealt", bar: true },
+      { key: "taken", label: "Match summary damage taken", bar: true },
+      { key: "ratio", label: "Match summary damage ratio" }
+    ] : []),
     { key: "assists", label: "Assists" },
     { key: "revives", label: "Revives" },
     { key: "alive", label: "Time alive", bar: true },
@@ -108,14 +117,13 @@ function replayComparison(result, own, teammates) {
     '<table class="replay-compare"><thead><tr><th scope="col">Stat</th>' +
     players.map((p, i) => '<th scope="col"><span class="replay-player-name">' +
       esc(p.name || "Teammate " + i) + '</span>' +
-      (i === 0 && p.name !== "You" ? '<span class="pill ac">You</span>' :
-        p.linked_pov ? '<span class="pill">POV linked</span>' : '') + '</th>').join("") +
+      (i === 0 && p.name !== "You" ? '<span class="pill ac">You</span>' : '') + '</th>').join("") +
     '</tr></thead><tbody>' + rows.map(({key, label, bar}) => {
       const max = Math.max(1, ...players.map(p => p[key] ?? 0));
       return '<tr><th scope="row">' + label + '</th>' + players.map(p => {
         const value = p[key];
         const shown = value == null ? "&#8212;" : key === "alive" || key === "recording_seconds" ? esc(dur(value)) :
-          key === "ratio" ? esc(value.toFixed(2)) : key === "accuracy" ? esc(pc(value, 1)) :
+          key === "ratio" || key === "recorded_ratio" ? esc(value.toFixed(2)) : key === "accuracy" ? esc(pc(value, 1)) :
           key === "distance_m" ? esc(nf(value)) + ' m' :
           key === "placement" ? '<span class="plc">#' + esc(nf(value)) + '</span>' : esc(nf(value));
         return '<td><strong>' + shown + '</strong>' +
@@ -123,12 +131,9 @@ function replayComparison(result, own, teammates) {
             (100 * value / max) + '%"></span></div>' : '') + '</td>';
       }).join("") + '</tr>';
     }).join("") + '</tbody></table></div>' +
-    (result.match_id && teammates.some(p => p.account && !p.linked_pov) ?
-      '<details class="replay-add-pov"><summary>Add teammate replay</summary>' +
-      '<form id="replay-teammate-form"><label for="replay-teammate-file">Teammate POV from this match</label>' +
-      '<input id="replay-teammate-file" type="file" accept=".replay" required>' +
-      '<div class="replay-actions"><button type="submit">Add replay</button>' +
-      '<span id="replay-teammate-status" role="status"></span></div></form></details>' : '') + '</section>';
+    (hasCombat ? '<p class="small">Recorded damage comes from player hit events in this replay.</p>' :
+      result.schema < 4 ? '<p class="small"><a href="#/replays">Upload this same replay again</a> to add teammate combat data.</p>' : '') +
+    '</section>';
 }
 
 function replayDamage(stats) {
@@ -206,41 +211,6 @@ async function personalReplayPage(id) {
           status.textContent = "Could not download the replay.";
         } finally {
           download.disabled = false;
-        }
-      };
-    }
-    const teammateForm = $("#replay-teammate-form");
-    if (teammateForm) {
-      teammateForm.onsubmit = async e => {
-        e.preventDefault();
-        const status = $("#replay-teammate-status");
-        const button = teammateForm.querySelector("button");
-        button.disabled = true;
-        try {
-          const uploaded = await uploadReplayFile($("#replay-teammate-file").files[0], status);
-          const expires = Date.now() + 180000;
-          while (location.hash === route) {
-            const info = await j("/api/personal-replays/" + encodeURIComponent(uploaded.id));
-            if (info.status === "ready") {
-              const sameMatch = info.result.match_id === item.result.match_id;
-              const onTeam = info.result.recorder && replayTeammates(item.result).some(p => p.account === info.result.recorder);
-              if (!sameMatch || !onTeam) throw Error("That replay is from a different match or isn't a teammate's POV.");
-              await personalReplayPage(id);
-              return;
-            }
-            if (info.error || info.status === "failed" || info.status === "expired")
-              throw Error(info.error || info.result?.error || "The teammate replay could not be read.");
-            if (Date.now() >= expires) {
-              status.textContent = "Replay queued. This comparison updates when you reopen it after processing.";
-              return;
-            }
-            status.textContent = "Reading teammate replay...";
-            await new Promise(resolve => setTimeout(resolve, 5000));
-          }
-        } catch (error) {
-          status.textContent = error.message;
-        } finally {
-          button.disabled = false;
         }
       };
     }

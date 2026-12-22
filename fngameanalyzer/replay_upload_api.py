@@ -68,7 +68,10 @@ def mount(app, admin_check):
 
     @router.post("/api/personal-replays")
     def start(req: Request, body: Upload):
-        return store.begin(account(req), body.size, body.digest, body.selected)
+        result = store.begin(account(req), body.size, body.digest, body.selected)
+        if result.pop("dispatch", False):
+            dispatch_worker()
+        return result
 
     @router.get("/api/personal-replays/{rid}")
     def report(req: Request, rid: str):

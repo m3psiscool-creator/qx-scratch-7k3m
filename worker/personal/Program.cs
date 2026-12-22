@@ -1,11 +1,10 @@
 using System.Text.Json;
-using FortniteReplayReader;
 using FortniteReplayReader.Models;
-using Unreal.Core.Models.Enums;
 
 try
 {
-    var replay = new ReplayReader(parseMode: ParseMode.Full).ReadReplay(args.Single());
+    var reader = new CombatReader();
+    var replay = reader.ReadReplay(args.Single());
     if (replay.Info.IsLive) throw new InvalidDataException();
     var game = replay.GameData;
     var owner = replay.PlayerData.FirstOrDefault(p => p.IsReplayOwner);
@@ -47,8 +46,9 @@ try
     var accuracy = stats?.Accuracy;
     var team = owner?.TeamIndex == null ? Array.Empty<PlayerData>() :
         replay.PlayerData.Where(p => !p.IsBot && p.TeamIndex == owner.TeamIndex).Take(100).ToArray();
+    var combat = reader.PlayerCombat(replay);
     var result = new {
-        schema = 3, match_id = game.GameSessionId, playlist = game.CurrentPlaylist,
+        schema = 4, match_id = game.GameSessionId, playlist = game.CurrentPlaylist,
         build = replay.Info.Changelist,
         recorded = replay.Info.Timestamp.Year >= 2017 ? (DateTime?)replay.Info.Timestamp : null,
         match_started = Utc(game.UtcTimeStartedMatch),
@@ -56,7 +56,8 @@ try
         team = team.Select(p => new {
             account = p.EpicId, team = p.TeamIndex, is_recorder = p.IsReplayOwner,
             name = p.IsUsingAnonymousMode == true ? null : p.PlayerName ?? p.PlayerNameCustomOverride,
-            kills = p.Kills, placement = p.Placement, alive = TimeAlive(p), reboots = p.RebootCounter
+            kills = p.Kills, placement = p.Placement, alive = TimeAlive(p), reboots = p.RebootCounter,
+            combat = p.Id is int id ? combat.GetValueOrDefault(id) : null
         }),
         // This feature set is the input for DuoDNA.
         stats = new {

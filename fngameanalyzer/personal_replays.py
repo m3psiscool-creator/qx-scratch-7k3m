@@ -52,7 +52,11 @@ def cleanup(q, now):
         + ") AND replay NOT IN (SELECT replay FROM personal_replay_files)",
         (now,),
     )
-    q("UPDATE personal_replays SET status='expired',lease=NULL WHERE " + cond, (now,))
+    q(
+        "UPDATE personal_replays SET status=CASE WHEN result IS NULL THEN 'expired' ELSE 'ready' END, "
+        "lease=NULL WHERE " + cond,
+        (now,),
+    )
     q(
         "DELETE FROM personal_replay_parts WHERE replay IN (SELECT replay FROM personal_replay_files WHERE retain_until<=?)",
         (now,),
@@ -177,19 +181,39 @@ def begin(owner, size, digest, selected):
     with transaction() as q:
         cleanup(q, now)
         old = q(
-            "SELECT id,status,retain_until FROM personal_replays LEFT JOIN personal_replay_files ON replay=id "
+            "SELECT id,status,retain_until,result,size FROM personal_replays "
+            "LEFT JOIN personal_replay_files ON replay=id "
             "WHERE owner=? AND digest=?",
             (owner, digest),
         ).fetchone()
-        if old and (old[1] != "expired" or old[2] is not None):
+        upgrade = bool(old and old[1] == "ready" and old[3] and json.loads(old[3]).get("schema", 0) < 4)
+        if old and not upgrade and (old[1] != "expired" or old[2] is not None):
             return {"id": old[0], "status": old[1]}
-        if used(q, owner, now) >= LIMIT:
+        if not upgrade and used(q, owner, now) >= LIMIT:
             raise Problem("All three replay slots for this week are in use.", 429)
         staged = q(
             "SELECT COALESCE(SUM(size),0) FROM personal_replays WHERE status IN ('uploading','queued','processing')"
         ).fetchone()[0]
         if staged + size > MAX_STAGED:
             raise Problem("Replay processing is at capacity. Try again later.", 503)
+        if upgrade:
+            rid, _, retained, _, previous_size = old
+            if size != previous_size:
+                raise Problem("Select the original replay file.")
+            if retained and retained > now + 86400:
+                q(
+                    "UPDATE personal_replays SET status='queued',attempts=0,until_ts=? WHERE id=?",
+                    (now + 86400, rid),
+                )
+                return {"id": rid, "status": "queued", "dispatch": True}
+            if retained:
+                return {"id": rid, "status": "ready"}
+            q("DELETE FROM personal_replay_parts WHERE replay=?", (rid,))
+            q(
+                "UPDATE personal_replays SET status='uploading',attempts=0,until_ts=? WHERE id=?",
+                (now + 3600, rid),
+            )
+            return {"id": rid, "status": "uploading"}
         attempts = q(
             "SELECT count(*) FROM personal_replays WHERE owner=? AND created>=?", (owner, week_start(now))
         ).fetchone()[0]
@@ -280,10 +304,19 @@ def download_part(owner, rid, n):
 
 def finish(rid, lease, result):
     with transaction() as q:
-        changed = q(
-            "UPDATE personal_replays SET status=?,result=?,lease=NULL WHERE id=? AND lease=? AND status='processing'",
-            ("failed" if "error" in result else "ready", json.dumps(result, allow_nan=False), rid, lease),
-        ).rowcount
+        encoded = json.dumps(result, allow_nan=False)
+        if "error" in result:
+            # A failed reanalysis leaves the previously saved report readable.
+            changed = q(
+                "UPDATE personal_replays SET status=CASE WHEN result IS NULL THEN 'failed' ELSE 'ready' END, "
+                "result=COALESCE(result,?),lease=NULL WHERE id=? AND lease=? AND status='processing'",
+                (encoded, rid, lease),
+            ).rowcount
+        else:
+            changed = q(
+                "UPDATE personal_replays SET status='ready',result=?,lease=NULL WHERE id=? AND lease=? AND status='processing'",
+                (encoded, rid, lease),
+            ).rowcount
         if not changed:
             raise Problem("Worker lease expired.", 409)
         # In-flight uploads from earlier deployments have no retention record.

@@ -40,11 +40,14 @@ jobs:
       - if: inputs.check_fixture
         name: Verify a public replay fixture
         run: |
-          docker run --rm --network=none --read-only --user=65534:65534 --cap-drop=ALL \
-            --tmpfs /tmp -e DOTNET_EnableDiagnostics=0 \
-            -v "$PWD/worker/personal/out:/app:ro" -v "$PWD/parser/src/ConsoleReader/Replays:/examples:ro" \
-            mcr.microsoft.com/dotnet/runtime:10.0 dotnet /app/Personal.dll /examples/season12.replay \
-            | python -c 'import json,sys; r=json.load(sys.stdin); s=r["stats"]; d=r["report_stats"]; assert len(s)==8 and (s["kills"],s["damage"],s["taken"])==(7,1042,274); assert d["structure_damage"]==2768 and 0<d["accuracy"]<1'
+          parse() {
+            docker run --rm --network=none --read-only --user=65534:65534 --cap-drop=ALL \
+              --tmpfs /tmp -e DOTNET_EnableDiagnostics=0 \
+              -v "$PWD/worker/personal/out:/app:ro" -v "$PWD/parser/src/ConsoleReader/Replays:/examples:ro" \
+              mcr.microsoft.com/dotnet/runtime:10.0 dotnet /app/Personal.dll "/examples/$1"
+          }
+          parse season12.replay | python -c 'import json,sys; r=json.load(sys.stdin); s=r["stats"]; d=r["report_stats"]; assert len(s)==8 and (s["kills"],s["damage"],s["taken"])==(7,1042,274); assert d["structure_damage"]==2768 and 0<d["accuracy"]<1'
+          parse chapter5season5.replay | python -c 'import json,sys; r=json.load(sys.stdin); assert any(not p["is_recorder"] and (p.get("combat") or {}).get("dealt") for p in r["team"])'
       - if: steps.queue.outputs.pending == 'yes'
         name: Process private replay uploads
         env:

@@ -32,7 +32,7 @@ class PersonalReplayTests(unittest.TestCase):
         claim = uploads.claim()
         self.assertEqual(uploads.claim(), {})
         self.assertEqual(uploads.read_part(rid, claim["lease"], 0), data[:-4])
-        result = {"schema": 1, "stats": {"kills": 2}, "team": []}
+        result = {"schema": 4, "stats": {"kills": 2}, "team": []}
         uploads.finish(rid, claim["lease"], result)
         self.assertEqual(self.reserve(data), {"id": rid, "status": "ready"})
         self.assertEqual(uploads.report("player", rid)["result"], result)
@@ -79,6 +79,26 @@ class PersonalReplayTests(unittest.TestCase):
         job = uploads.claim()
         uploads.finish(rid, job["lease"], {"error": "Unsupported replay."})
         self.assertEqual(uploads.history("player")["remaining"], 3)
+
+    def test_old_report_can_be_reanalyzed_without_losing_stats(self):
+        data = uploads.MAGIC + b"test"
+        rid = self.reserve(data)["id"]
+        uploads.part("player", rid, 0, data)
+        first = uploads.claim()
+        previous = {"schema": 3, "stats": {"kills": 2}}
+        uploads.finish(rid, first["lease"], previous)
+        self.assertEqual(self.reserve(data), {"id": rid, "status": "queued", "dispatch": True})
+        second = uploads.claim()
+        self.assertEqual(uploads.read_part(rid, second["lease"], 0), data)
+        uploads.finish(rid, second["lease"], {"error": "Worker error"})
+        self.assertEqual(uploads.report("player", rid)["result"], previous)
+        self.assertEqual(uploads.history("player")["remaining"], 2)
+        expiry = uploads.report("player", rid)["file"]["retain_until"]
+        with patch.object(uploads.time, "time", return_value=expiry + 10):
+            self.assertEqual(self.reserve(data), {"id": rid, "status": "uploading"})
+            uploads.part("player", rid, 0, data)
+            third = uploads.claim()
+            self.assertEqual(uploads.read_part(rid, third["lease"], 0), data)
 
     def test_same_match_teammate_pov_stays_with_uploading_account(self):
         def save(owner, number, result):

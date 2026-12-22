@@ -12,19 +12,49 @@ const extraReplayLabels = {
   recording_seconds: "Replay length"
 };
 
+const teammateReplayLabels = {
+  kills: "Eliminations", placement: "Placement", alive: "Time alive", reboots: "Times rebooted"
+};
+
+const replayStatus = {
+  uploading: "Upload incomplete", queued: "Queued", processing: "Processing", ready: "Ready",
+  expired: "Expired", failed: "Failed"
+};
+
+const replayDateOptions = {
+  year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+  second: "2-digit"
+};
+const replayDate = new Intl.DateTimeFormat(undefined, { ...replayDateOptions, timeZoneName: "short" });
+const replayWallClock = new Intl.DateTimeFormat(undefined, { ...replayDateOptions, timeZone: "UTC" });
+
+function replayTime(value) {
+  if (!value) return "";
+  const unspecified = typeof value === "string" && /^\d{4}-\d\d-\d\dT[\d:.]+$/.test(value);
+  const date = new Date(typeof value === "number" ? value * 1000 : unspecified ? value + "Z" : value);
+  if (!Number.isFinite(date.getTime()) || date.getUTCFullYear() < 2017) return "";
+  return unspecified ? replayWallClock.format(date) + " (time zone unknown)" : replayDate.format(date);
+}
+
 function replayStatGrid(values, labels, showMissing = false) {
   const cells = Object.entries(labels).flatMap(([key, label]) => {
     const value = values?.[key];
     if (value == null && !showMissing) return [];
-    const shown = value == null ? "Unavailable"
+    const shown = value == null ? "—"
       : key === "alive" || key === "recording_seconds" ? dur(value)
       : key === "ratio" ? value.toFixed(2)
       : key === "accuracy" ? pc(value, 1)
       : key === "distance_m" ? nf(value) + " m"
       : nf(value);
-    return '<div><dt>' + esc(label) + '</dt><dd>' + esc(shown) + '</dd></div>';
+    return '<div class="kpi"><dt class="l">' + esc(label) + '</dt><dd class="v">' + esc(shown) + '</dd></div>';
   });
-  return cells.length ? '<dl class="replay-stats">' + cells.join("") + '</dl>' : "";
+  return cells.length ? '<dl class="kpis replay-stats">' + cells.join("") + '</dl>' : "";
+}
+
+function replayTeammates(result) {
+  return (result.team || []).filter(player =>
+    player.is_recorder != null ? !player.is_recorder : !!player.account && player.account !== result.recorder
+  );
 }
 
 function replayReport(item) {
@@ -37,15 +67,46 @@ function replayReport(item) {
       expired: "Upload expired. Select the file again to retry.",
       failed: result.error || "This replay did not contain readable player statistics."
     };
-    return '<p role="status">' + esc(messages[item.status]) + '</p>';
+    return '<section class="card"><p role="status">' + esc(messages[item.status]) + '</p></section>';
   }
+
   const details = replayStatGrid({
     ...result.report_stats,
     recording_seconds: result.recording_ms == null ? null : result.recording_ms / 1000
   }, extraReplayLabels);
-  return replayStatGrid(result.stats, replayLabels, true) +
-    '<p class="small">Time alive runs from observed bus exit to elimination or victory when the replay provides both times. Damage ratio is unavailable with zero damage taken.</p>' +
-    (details ? '<h2>Match details</h2>' + details : "");
+  const names = ["You", ...replayTeammates(result).map((p, i) => p.name || "Teammate " + (i + 1))];
+  return '<section class="card"><div class="hd"><h2>Player stats</h2></div>' +
+    '<div class="chips replay-players" role="group" aria-label="Choose a player">' +
+    names.map((n, i) => '<button type="button" class="chip' + (i === 0 ? ' on' : '') +
+      '" aria-pressed="' + (i === 0) + '" data-replay-player="' + i + '">' + esc(n) + '</button>').join("") +
+    '</div><div id="replay-player-stats" aria-live="polite">' + replayPlayerStats(result, 0) + '</div></section>' +
+    (details ? '<details class="card replay-details"><summary>More match stats</summary>' + details + '</details>' : "");
+}
+
+function replayPlayerStats(result, index) {
+  if (index === 0) {
+    return replayStatGrid(result.stats, replayLabels, true) +
+      '<p class="small">Time alive is measured from bus exit to elimination or victory when both times are recorded.</p>';
+  }
+  const teammate = replayTeammates(result)[index - 1];
+  const grid = replayStatGrid(teammate, teammateReplayLabels);
+  return grid ? grid + '<p class="small">The replay only includes detailed combat stats for the recording player.</p>'
+    : '<p class="small">No individual stats were recorded for this teammate.</p>';
+}
+
+function replaySummary(item) {
+  const result = item.result || {};
+  const match = replayTime(result.match_started);
+  const recorded = replayTime(result.recorded);
+  const uploaded = replayTime(item.created);
+  const date = match || recorded || uploaded;
+  return '<section class="card replay-summary"><div class="hd"><div><span class="small">' +
+    (match ? "Match started" : recorded ? "Replay recorded" : "Uploaded") +
+    '</span><h2>' + esc(date || "Time unavailable") + '</h2></div><span class="pill' +
+    (item.status === "ready" ? ' ac' : '') + '">' + esc(replayStatus[item.status]) + '</span></div>' +
+    '<div class="replay-id"><span class="small">Replay ID</span><input id="replay-id" aria-label="Replay ID without hyphens" readonly value="' +
+    esc(item.id.replaceAll("-", "")) + '"><button id="copy-replay-id" class="sec" type="button">Copy replay ID</button>'+
+    '<span class="small" id="copy-replay-status" role="status"></span></div></section>';
 }
 
 async function personalReplayPage(id) {
@@ -56,8 +117,28 @@ async function personalReplayPage(id) {
   if (id) {
     const item = data;
     if (location.hash !== route) return;
-    app.innerHTML = head("Replay report", "") + '<a href="#/replays">All replays</a><section class="card">' +
-      (item.error ? esc(item.error) : '<p class="small">Replay ID &nbsp; <code>' + esc(item.id) + '</code></p>' + replayReport(item)) + '</section>';
+    app.innerHTML = head("Replay report", "", '<a class="btn sec" href="#/replays">All replays</a>') +
+      replaySummary(item) + replayReport(item);
+    const field = $("#replay-id");
+    $("#copy-replay-id").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(field.value);
+        $("#copy-replay-status").textContent = "Copied";
+      } catch {
+        field.select();
+        $("#copy-replay-status").textContent = "ID selected. Use your device’s copy shortcut.";
+      }
+    };
+    const players = $$("[data-replay-player]", app);
+    players.forEach((button, index) => {
+      button.onclick = () => {
+        players.forEach((other, i) => {
+          other.classList.toggle("on", i === index);
+          other.setAttribute("aria-pressed", String(i === index));
+        });
+        $("#replay-player-stats").innerHTML = replayPlayerStats(item.result, index);
+      };
+    });
     if (["processing","queued"].includes(item.status)) setTimeout(() => {
       if (location.hash === route) personalReplayPage(id).catch(() => {});
     }, 20000);
@@ -65,14 +146,15 @@ async function personalReplayPage(id) {
   }
   app.innerHTML = head("Replay uploads", "Your personal Fortnite match reports.") +
     '<section class="card"><h2>Analyze a replay</h2><p><strong>' + data.remaining +
-    ' of 3</strong> free games left this week · Resets Monday at 00:00 UTC.</p>' +
+    ' of 3</strong> free games left this week Â· Resets Monday at 00:00 UTC.</p>' +
     '<form id="replay-form"><label for="replay-file">Fortnite replay</label>' +
     '<input id="replay-file" type="file" accept=".replay" aria-describedby="replay-file-hint" required>' +
     '<p class="small" id="replay-file-hint">.replay file up to 64 MiB. Your account keeps the private report. DuoDNA uses eight core stats and available teammate information. The original file is removed after processing.</p>' +
     '<div class="replay-actions"><button class="btn" type="submit">Upload replay</button><span id="replay-progress" role="status"></span></div></form></section>' +
     '<section class="card"><h2>Recent replays</h2>' +
-    (data.items.map(r => '<p><a href="#/replays/' + esc(r.id) + '">' + esc(fmt(r.created)) +
-      '</a> · ' + esc(r.status) + '<br><small>' + esc(r.id) + '</small></p>').join("") || '<p>Your first match report will appear here.</p>') + '</section>';
+    (data.items.map(r => '<a class="replay-history-row" href="#/replays/' + esc(r.id) + '"><div><strong>' +
+      esc(replayTime(r.created)) + '</strong><small>Uploaded</small></div><span class="pill">' +
+      esc(replayStatus[r.status]) + '</span></a>').join("") || '<p>Your first match report will appear here.</p>') + '</section>';
   const form = $("#replay-form");
   const status = $("#replay-progress");
   form.onsubmit = async event => {
@@ -84,7 +166,7 @@ async function personalReplayPage(id) {
       if (!file || file.size < 8 || file.size > 64*1024*1024) throw Error("Choose a replay up to 64 MiB.");
       const header = new DataView(await file.slice(0,4).arrayBuffer());
       if (header.getUint32(0,true) !== 0x1ca2e27f) throw Error("Choose a Fortnite .replay file.");
-      status.textContent = "Checking file…";
+      status.textContent = "Checking fileâ€¦";
       const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
       const digest = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,"0")).join("");
       const r = await j("/api/personal-replays", {method:"POST",headers:{"Content-Type":"application/json"},

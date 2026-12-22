@@ -88,6 +88,10 @@ def history(owner):
 
 
 def report(owner, rid):
+    try:
+        rid = str(uuid.UUID(rid))
+    except ValueError:
+        raise Problem("Replay not found.", 404) from None
     with transaction(False) as q:
         row = q(
             "SELECT created,status,selected,result,until_ts FROM personal_replays WHERE id=? AND owner=?",

@@ -36,6 +36,7 @@ class PersonalReplayTests(unittest.TestCase):
         uploads.finish(rid, claim["lease"], result)
         self.assertEqual(self.reserve(data), {"id": rid, "status": "ready"})
         self.assertEqual(uploads.report("player", rid)["result"], result)
+        self.assertEqual(uploads.report("player", rid.replace("-", ""))["id"], rid)
         with self.assertRaises(uploads.Problem):
             uploads.report("other", rid)
         with self.assertRaises(uploads.Problem):

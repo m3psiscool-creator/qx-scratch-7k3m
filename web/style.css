@@ -782,9 +782,17 @@ button.inv-opt:hover{background:var(--sf);border-color:var(--ac)}button.inv-opt.
 .mp-arg{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
 .mp-ar{display:flex;align-items:center;gap:10px;background:var(--sf2);border-radius:12px;padding:9px 12px}.mp-ar span{flex:1;color:var(--tx2)}.mp-ar b{font-size:1.15rem;font-variant-numeric:tabular-nums}
 
-.replay-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:1rem }
-.replay-stats dt { font-size:.88rem; opacity:.8 }
-.replay-stats dd { margin:0; font-size:1.7rem; font-weight:700 }
+.replay-stats { grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr)); gap:10px; margin-top:14px }
+.replay-stats .kpi { background:var(--sf2); padding:12px 14px; border-radius:13px }
+.replay-stats .v { margin:.35rem 0 0; font-size:clamp(1.15rem,1rem + .75vw,1.6rem) }
+.replay-players button { overflow-wrap:anywhere; max-width:100% }
+.replay-players .chip.on { border-color:var(--ac); background:var(--ac-soft); color:var(--tx) }
+.replay-summary h2 { margin:4px 0 0 }
+.replay-id { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center }
+#replay-id { width:min(100%,34ch); padding-inline:8px; margin:0; font: .86rem monospace }
+.replay-details summary { cursor:pointer; font-weight:700 }
+.replay-history-row { display:flex; justify-content:space-between; gap:10px; align-items:center; padding:12px 0; border-top:1px solid var(--line); color:var(--tx) }
+.replay-history-row small { display:block; color:var(--mut) }
 #replay-file {
   display:block; max-width:34rem; min-height:0; padding:5px;
   background:var(--sf2); color:var(--tx2); font-size:.88rem; cursor:pointer;

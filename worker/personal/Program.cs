@@ -13,40 +13,56 @@ try
     if (stats == null && owner?.Kills == null && owner?.Placement == null)
         throw new InvalidDataException();
 
-    // Death and bus exit use world seconds. Spectating time and the lobby
-    // countdown do not count. Suppress this measure in respawn playlists and
-    // for players with a recorded reboot because the gaps are not known.
-    double? alive = null;
-    var exit = owner?.Locations.FirstOrDefault(p => p.bIsSkydivingFromBus == true);
-    double? start = exit?.ReplicatedWorldTimeSecondsDouble ?? exit?.ReplicatedWorldTimeSeconds;
     var playlist = game.CurrentPlaylist ?? "";
-    if (owner != null && owner.RebootCounter.GetValueOrDefault() == 0 &&
-        !playlist.Contains("reload", StringComparison.OrdinalIgnoreCase) &&
-        !playlist.Contains("respawn", StringComparison.OrdinalIgnoreCase) &&
-        !replay.KillFeed.Any(k => k.PlayerId == owner.Id && k.IsRevived) &&
-        start is > 0)
+    var respawns = playlist.Contains("reload", StringComparison.OrdinalIgnoreCase) ||
+        playlist.Contains("respawn", StringComparison.OrdinalIgnoreCase);
+    var rebootedIds = replay.KillFeed.Where(k => k.IsRevived && k.PlayerId.HasValue)
+        .Select(k => k.PlayerId).ToHashSet();
+
+    // Bus exit and elimination use the same world clock. Respawns and
+    // reboots leave gaps in that interval, so don't report it for those games.
+    double? TimeAlive(PlayerData? player)
     {
-        double? end = owner.DeathTimeDouble ?? owner.DeathTime;
-        if (owner.Placement == 1 && end == null) end = game.MatchEndTime;
+        if (player == null || respawns || player.RebootCounter.GetValueOrDefault() > 0 ||
+            rebootedIds.Contains(player.Id))
+            return null;
+        var exit = player.Locations.FirstOrDefault(p => p.bIsSkydivingFromBus == true);
+        double? start = exit?.ReplicatedWorldTimeSecondsDouble ?? exit?.ReplicatedWorldTimeSeconds;
+        double? end = player.DeathTimeDouble ?? player.DeathTime;
+        if (player.Placement == 1 && end is null or <= 0) end = game.MatchEndTime;
         double? seconds = end - start;
-        if (seconds >= 0 && seconds <= replay.Info.LengthInMs / 1000.0)
-            alive = Math.Round(seconds.Value);
+        return start > 0 && seconds >= 0 && seconds <= replay.Info.LengthInMs / 1000.0
+            ? Math.Round(seconds.Value) : null;
     }
+
+    static DateTime? Utc(DateTime? value)
+    {
+        if (value is not DateTime timestamp || timestamp.Year < 2017) return null;
+        return timestamp.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(timestamp, DateTimeKind.Utc) : timestamp.ToUniversalTime();
+    }
+
     var damage = stats?.DamageToPlayers;
     var taken = stats?.DamageTaken;
     var accuracy = stats?.Accuracy;
     var team = owner?.TeamIndex == null ? Array.Empty<PlayerData>() :
         replay.PlayerData.Where(p => !p.IsBot && p.TeamIndex == owner.TeamIndex).Take(100).ToArray();
     var result = new {
-        schema = 2, match_id = game.GameSessionId, playlist = game.CurrentPlaylist,
-        build = replay.Info.Changelist, recorded = replay.Info.Timestamp,
+        schema = 3, match_id = game.GameSessionId, playlist = game.CurrentPlaylist,
+        build = replay.Info.Changelist,
+        recorded = replay.Info.Timestamp.Year >= 2017 ? (DateTime?)replay.Info.Timestamp : null,
+        match_started = Utc(game.UtcTimeStartedMatch),
         recorder = owner?.EpicId, recording_ms = replay.Info.LengthInMs,
-        team = team.Select(p => new { account = p.EpicId, team = p.TeamIndex, kills = p.Kills, placement = p.Placement }),
+        team = team.Select(p => new {
+            account = p.EpicId, team = p.TeamIndex, is_recorder = p.IsReplayOwner,
+            name = p.IsUsingAnonymousMode == true ? null : p.PlayerName,
+            kills = p.Kills, placement = p.Placement, alive = TimeAlive(p), reboots = p.RebootCounter
+        }),
         // This feature set is the input for DuoDNA.
         stats = new {
             kills = stats?.Eliminations ?? owner?.Kills, damage, taken,
             ratio = taken > 0 ? Math.Round((double)damage!.Value / taken.Value, 2) : (double?)null,
-            alive, assists = stats?.Assists, revives = stats?.Revives,
+            alive = TimeAlive(owner), assists = stats?.Assists, revives = stats?.Revives,
             placement = owner?.Placement ?? (int?)replay.TeamStats?.Position
         },
         // Replay-report fields are saved outside the DuoDNA metrics.

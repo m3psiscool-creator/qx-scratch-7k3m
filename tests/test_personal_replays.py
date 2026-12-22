@@ -48,7 +48,9 @@ class PersonalReplayTests(unittest.TestCase):
         self.assertEqual(file["parts"], 2)
         with patch.object(uploads.time, "time", return_value=file["retain_until"] - 1):
             uploads.claim()
-            self.assertEqual(uploads.download_part("player", rid, 0) + uploads.download_part("player", rid, 1), data)
+            self.assertEqual(
+                uploads.download_part("player", rid, 0) + uploads.download_part("player", rid, 1), data
+            )
         with patch.object(uploads.time, "time", return_value=file["retain_until"] + 1):
             uploads.claim()
             self.assertIsNone(uploads.report("player", rid)["file"])
@@ -77,3 +79,28 @@ class PersonalReplayTests(unittest.TestCase):
         job = uploads.claim()
         uploads.finish(rid, job["lease"], {"error": "Unsupported replay."})
         self.assertEqual(uploads.history("player")["remaining"], 3)
+
+    def test_same_match_teammate_pov_stays_with_uploading_account(self):
+        def save(owner, number, result):
+            data = uploads.MAGIC + number.to_bytes(4, "little")
+            rid = uploads.begin(owner, len(data), hashlib.sha256(data).hexdigest(), ["kills"])["id"]
+            uploads.part(owner, rid, 0, data)
+            job = uploads.claim()
+            self.assertEqual(job["id"], rid)
+            uploads.finish(rid, job["lease"], result)
+            return rid
+
+        teammate = {"account": "duo", "kills": 2, "alive": 456}
+        rid = save("player", 1, {"match_id": "game", "recorder": "lead", "team": [teammate]})
+        pov = {"match_id": "game", "recorder": "duo", "stats": {"damage": 650}}
+        save("other", 2, pov)
+        save("player", 3, {**pov, "match_id": "another-game"})
+        self.assertEqual(uploads.report("player", rid)["result"]["team"][0], teammate)
+        save(
+            "player", 4, {**pov, "report_stats": {"accuracy": 0.25}, "stats": {"damage": 650, "alive": None}}
+        )
+        merged = uploads.report("player", rid)["result"]["team"][0]
+        self.assertEqual(
+            (merged["damage"], merged["alive"], merged["report_stats"]["accuracy"]), (650, 456, 0.25)
+        )
+        self.assertTrue(merged["linked_pov"])

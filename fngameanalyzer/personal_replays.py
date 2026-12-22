@@ -104,21 +104,68 @@ def report(owner, rid):
             "LEFT JOIN personal_replay_files ON replay=id WHERE id=? AND owner=?",
             (rid, owner),
         ).fetchone()
+        if row and row[1] == "ready" and row[3]:
+            data = json.loads(row[3])
+            add_teammate_stats(q, owner, rid, data)
+        else:
+            data = json.loads(row[3]) if row and row[3] else None
     if not row:
         raise Problem("Replay not found.", 404)
-    created, status, selected, result, end, retain_until, size = row
+    created, status, selected, _, end, retain_until, size = row
     return {
         "id": rid,
         "created": created,
         "status": "expired" if status == "uploading" and end <= time.time() else status,
         "selected": json.loads(selected),
-        "result": json.loads(result) if result else None,
+        "result": data,
         "file": (
             {"retain_until": retain_until, "parts": (size + CHUNK - 1) // CHUNK}
             if retain_until and retain_until > time.time()
             else None
         ),
     }
+
+
+def add_teammate_stats(q, owner, rid, result):
+    """Use only player POVs uploaded by this account for the same match and roster."""
+    match_id = result.get("match_id")
+    teammates = {
+        p["account"]: p
+        for p in result.get("team", [])
+        if p.get("account") and not p.get("is_recorder") and p["account"] != result.get("recorder")
+    }
+    if not match_id or not teammates:
+        return
+    # Match ids may be read from a user-supplied replay. The LIKE condition
+    # just narrows the candidates, so the parsed match and roster must still agree.
+    rows = q(
+        "SELECT result FROM personal_replays WHERE owner=? AND status='ready' AND id<>? "
+        "AND result LIKE ? ORDER BY created DESC,id DESC",
+        (owner, rid, "%" + json.dumps(match_id)[1:-1] + "%"),
+    )
+    for (raw,) in rows:
+        pov = json.loads(raw)
+        player = pov.get("recorder")
+        target = teammates.get(player)
+        if pov.get("match_id") != match_id or not target:
+            continue
+        stats = {
+            key: value
+            for key, value in (pov.get("stats") or {}).items()
+            if key in METRICS and value is not None
+        }
+        if not stats:
+            continue
+        target.update(stats)
+        target["report_stats"] = pov.get("report_stats") or {}
+        target["recording_ms"] = pov.get("recording_ms")
+        target["linked_pov"] = True
+        if not target.get("name"):
+            source = next((p for p in pov.get("team", []) if p.get("account") == player), {})
+            target["name"] = source.get("name")
+        del teammates[player]
+        if not teammates:
+            break
 
 
 def begin(owner, size, digest, selected):

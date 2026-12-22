@@ -29,7 +29,7 @@ function replayTime(value) {
   const unspecified = typeof value === "string" && /^\d{4}-\d\d-\d\dT[\d:.]+$/.test(value);
   const date = new Date(typeof value === "number" ? value * 1000 : unspecified ? value + "Z" : value);
   if (!Number.isFinite(date.getTime()) || date.getUTCFullYear() < 2017) return "";
-  return unspecified ? replayWallClock.format(date) + " (time zone unknown)" : replayDate.format(date);
+  return unspecified ? replayWallClock.format(date) : replayDate.format(date);
 }
 
 function replayStatGrid(values, labels, showMissing = false) {
@@ -81,12 +81,26 @@ function replayReport(item) {
 
 function replayComparison(result, own, teammates) {
   const recorder = (result.team || []).find(p => p.is_recorder === true || (result.recorder && p.account === result.recorder));
-  const players = [{ name: recorder?.name || "You", ...own, reboots: result.report_stats?.reboots }, ...teammates];
+  const playerStats = (player, extras, recording) => ({
+    ...Object.fromEntries(Object.keys(extraReplayLabels).map(key => [key, extras?.[key]])),
+    ...player,
+    reboots: player.reboots ?? extras?.reboots,
+    recording_seconds: recording == null ? null : recording / 1000
+  });
+  const players = [
+    playerStats({ name: recorder?.name || "You", ...own }, result.report_stats, result.recording_ms),
+    ...teammates.map(p => playerStats(p, p.report_stats, p.recording_ms))
+  ];
   const rows = [
     { key: "kills", label: "Eliminations", bar: true },
+    { key: "damage", label: "Damage dealt", bar: true },
+    { key: "taken", label: "Damage taken", bar: true },
+    { key: "ratio", label: "Damage ratio" },
+    { key: "assists", label: "Assists" },
+    { key: "revives", label: "Revives" },
     { key: "alive", label: "Time alive", bar: true },
     { key: "placement", label: "Placement" },
-    { key: "reboots", label: "Times rebooted" }
+    ...Object.entries(extraReplayLabels).map(([key, label]) => ({ key, label }))
   ].filter(r => players.some(p => p[r.key] != null));
   if (!rows.length) return "";
   return '<section class="card"><div class="hd"><h2>Team comparison</h2></div>' +
@@ -94,18 +108,27 @@ function replayComparison(result, own, teammates) {
     '<table class="replay-compare"><thead><tr><th scope="col">Stat</th>' +
     players.map((p, i) => '<th scope="col"><span class="replay-player-name">' +
       esc(p.name || "Teammate " + i) + '</span>' +
-      (i === 0 && p.name !== "You" ? '<span class="pill ac">You</span>' : '') + '</th>').join("") +
+      (i === 0 && p.name !== "You" ? '<span class="pill ac">You</span>' :
+        p.linked_pov ? '<span class="pill">POV linked</span>' : '') + '</th>').join("") +
     '</tr></thead><tbody>' + rows.map(({key, label, bar}) => {
       const max = Math.max(1, ...players.map(p => p[key] ?? 0));
       return '<tr><th scope="row">' + label + '</th>' + players.map(p => {
         const value = p[key];
-        const shown = value == null ? "&#8212;" : key === "alive" ? esc(dur(value)) :
+        const shown = value == null ? "&#8212;" : key === "alive" || key === "recording_seconds" ? esc(dur(value)) :
+          key === "ratio" ? esc(value.toFixed(2)) : key === "accuracy" ? esc(pc(value, 1)) :
+          key === "distance_m" ? esc(nf(value)) + ' m' :
           key === "placement" ? '<span class="plc">#' + esc(nf(value)) + '</span>' : esc(nf(value));
         return '<td><strong>' + shown + '</strong>' +
           (bar && value != null ? '<div class="replay-meter" aria-hidden="true"><span style="width:' +
             (100 * value / max) + '%"></span></div>' : '') + '</td>';
       }).join("") + '</tr>';
-    }).join("") + '</tbody></table></div></section>';
+    }).join("") + '</tbody></table></div>' +
+    (result.match_id && teammates.some(p => p.account && !p.linked_pov) ?
+      '<details class="replay-add-pov"><summary>Add teammate replay</summary>' +
+      '<form id="replay-teammate-form"><label for="replay-teammate-file">Teammate POV from this match</label>' +
+      '<input id="replay-teammate-file" type="file" accept=".replay" required>' +
+      '<div class="replay-actions"><button type="submit">Add replay</button>' +
+      '<span id="replay-teammate-status" role="status"></span></div></form></details>' : '') + '</section>';
 }
 
 function replayDamage(stats) {
@@ -122,8 +145,8 @@ function replaySummary(item) {
   const recorded = replayTime(result.recorded);
   const uploaded = replayTime(item.created);
   const date = match || recorded || uploaded;
-  const art = /reload/i.test(result.playlist || "") ? " replay-art-reload" : "";
-  return '<section class="card art replay-art replay-summary' + art + '"><div class="hd"><div><span class="small">' +
+  const family = /cash.?cup/i.test(result.playlist || "") ? "CASHCUP" : "FNCS";
+  return '<section class="card replay-summary" data-art="" data-fam="' + family + '"><div class="hd"><div><span class="small">' +
     (match ? "Match started" : recorded ? "Replay recorded" : "Uploaded") +
     '</span><h2>' + esc(date || "Time unavailable") + '</h2></div><span class="pill' +
     (item.status === "ready" ? ' ac' : '') + '">' + esc(replayStatus[item.status]) + '</span></div>' +
@@ -186,6 +209,41 @@ async function personalReplayPage(id) {
         }
       };
     }
+    const teammateForm = $("#replay-teammate-form");
+    if (teammateForm) {
+      teammateForm.onsubmit = async e => {
+        e.preventDefault();
+        const status = $("#replay-teammate-status");
+        const button = teammateForm.querySelector("button");
+        button.disabled = true;
+        try {
+          const uploaded = await uploadReplayFile($("#replay-teammate-file").files[0], status);
+          const expires = Date.now() + 180000;
+          while (location.hash === route) {
+            const info = await j("/api/personal-replays/" + encodeURIComponent(uploaded.id));
+            if (info.status === "ready") {
+              const sameMatch = info.result.match_id === item.result.match_id;
+              const onTeam = info.result.recorder && replayTeammates(item.result).some(p => p.account === info.result.recorder);
+              if (!sameMatch || !onTeam) throw Error("That replay is from a different match or isn't a teammate's POV.");
+              await personalReplayPage(id);
+              return;
+            }
+            if (info.error || info.status === "failed" || info.status === "expired")
+              throw Error(info.error || info.result?.error || "The teammate replay could not be read.");
+            if (Date.now() >= expires) {
+              status.textContent = "Replay queued. This comparison updates when you reopen it after processing.";
+              return;
+            }
+            status.textContent = "Reading teammate replay...";
+            await new Promise(resolve => setTimeout(resolve, 5000));
+          }
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          button.disabled = false;
+        }
+      };
+    }
     if (["processing","queued"].includes(item.status)) setTimeout(() => {
       if (location.hash === route) personalReplayPage(id).catch(() => {});
     }, 20000);
@@ -198,7 +256,7 @@ async function personalReplayPage(id) {
     '<input id="replay-file" type="file" accept=".replay" required>' +
     '<div class="replay-actions"><button class="btn" type="submit">Upload replay</button><span id="replay-progress" role="status"></span></div></form></section>' +
     '<section class="card"><h2>Recent replays</h2>' +
-    (data.items.map(r => '<a class="art replay-art replay-history-row" href="#/replays/' + esc(r.id) + '"><div><strong>' +
+    (data.items.map(r => '<a class="replay-history-row" data-art="" data-fam="FNCS" href="#/replays/' + esc(r.id) + '"><div><strong>' +
       esc(replayTime(r.created)) + '</strong><small>Uploaded</small></div><span class="pill">' +
       esc(replayStatus[r.status]) + '</span></a>').join("") || '<p>Your first match report will appear here.</p>') + '</section>';
   const form = $("#replay-form");
@@ -209,27 +267,32 @@ async function personalReplayPage(id) {
     const button = form.querySelector('button');
     button.disabled = true;
     try {
-      if (!file || file.size < 8 || file.size > 64*1024*1024) throw Error("Choose a replay up to 64 MiB.");
-      const header = new DataView(await file.slice(0,4).arrayBuffer());
-      if (header.getUint32(0,true) !== 0x1ca2e27f) throw Error("Choose a Fortnite .replay file.");
-      status.textContent = "Checking fileâ€¦";
-      const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
-      const digest = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,"0")).join("");
-      const r = await j("/api/personal-replays", {method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({size:file.size,digest})});
-      if (!r.id) throw Error(r.error || "Could not start upload.");
-      if (r.status === "uploading") {
-        const step = 1024*1024;
-        for (let offset=0; offset<file.size; offset+=step) {
-          const part = await j("/api/personal-replays/"+r.id+"/parts/"+(offset/step),
-            {method:"PUT",body:file.slice(offset,offset+step)});
-          if (part.error) throw Error(part.error);
-          status.textContent = "Uploaded " + Math.round(100*Math.min(file.size,offset+step)/file.size) + "%";
-          if (part.status === "queued") break;
-        }
-      }
+      const r = await uploadReplayFile(file, status);
       if (location.hash === route) location.hash = "#/replays/"+r.id;
     } catch (e) { status.textContent = e.message || "Upload interrupted. Select the same file to retry."; }
     finally { button.disabled = false; }
   };
+}
+
+async function uploadReplayFile(file, status) {
+  if (!file || file.size < 8 || file.size > 64*1024*1024) throw Error("Choose a replay up to 64 MiB.");
+  const header = new DataView(await file.slice(0,4).arrayBuffer());
+  if (header.getUint32(0,true) !== 0x1ca2e27f) throw Error("Choose a Fortnite .replay file.");
+  status.textContent = "Checking fileâ€¦";
+  const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  const digest = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,"0")).join("");
+  const r = await j("/api/personal-replays", {method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({size:file.size,digest})});
+  if (!r.id) throw Error(r.error || "Could not start upload.");
+  if (r.status === "uploading") {
+    const step = 1024*1024;
+    for (let offset=0; offset<file.size; offset+=step) {
+      const part = await j("/api/personal-replays/"+r.id+"/parts/"+(offset/step),
+        {method:"PUT",body:file.slice(offset,offset+step)});
+      if (part.error) throw Error(part.error);
+      status.textContent = "Uploaded " + Math.round(100*Math.min(file.size,offset+step)/file.size) + "%";
+      if (part.status === "queued") break;
+    }
+  }
+  return r;
 }

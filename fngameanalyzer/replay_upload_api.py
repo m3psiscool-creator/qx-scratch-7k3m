@@ -74,6 +74,14 @@ def mount(app, admin_check):
     def report(req: Request, rid: str):
         return JSONResponse(store.report(account(req), rid), headers={"Cache-Control": "private, no-store"})
 
+    @router.get("/api/personal-replays/{rid}/parts/{n}")
+    def download_part(req: Request, rid: str, n: int):
+        return Response(
+            store.download_part(account(req), rid, n),
+            media_type="application/octet-stream",
+            headers={"Cache-Control": "private, no-store"},
+        )
+
     @router.put("/api/personal-replays/{rid}/parts/{n}")
     async def upload_part(req: Request, rid: str, n: int):
         owner = account(req)

@@ -55,7 +55,7 @@ try
         recorder = owner?.EpicId, recording_ms = replay.Info.LengthInMs,
         team = team.Select(p => new {
             account = p.EpicId, team = p.TeamIndex, is_recorder = p.IsReplayOwner,
-            name = p.IsUsingAnonymousMode == true ? null : p.PlayerName,
+            name = p.IsUsingAnonymousMode == true ? null : p.PlayerName ?? p.PlayerNameCustomOverride,
             kills = p.Kills, placement = p.Placement, alive = TimeAlive(p), reboots = p.RebootCounter
         }),
         // This feature set is the input for DuoDNA.

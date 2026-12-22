@@ -7,4 +7,7 @@ CREATE TABLE IF NOT EXISTS personal_replays(
 CREATE INDEX IF NOT EXISTS personal_replays_owner ON personal_replays(owner,created);
 CREATE TABLE IF NOT EXISTS personal_replay_parts(
  replay TEXT NOT NULL, part INTEGER NOT NULL, data BYTEA NOT NULL, PRIMARY KEY(replay,part));
+CREATE TABLE IF NOT EXISTS personal_replay_files(
+ replay TEXT PRIMARY KEY, retain_until BIGINT NOT NULL);
+CREATE INDEX IF NOT EXISTS personal_replay_files_expiry ON personal_replay_files(retain_until);
 """

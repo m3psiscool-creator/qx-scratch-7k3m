@@ -42,6 +42,19 @@ class PersonalReplayTests(unittest.TestCase):
         with self.assertRaises(uploads.Problem):
             uploads.read_part(rid, claim["lease"], 0)
         self.assertEqual(uploads.history("player")["remaining"], 2)
+        with self.assertRaises(uploads.Problem):
+            uploads.download_part("other", rid, 0)
+        file = uploads.report("player", rid)["file"]
+        self.assertEqual(file["parts"], 2)
+        with patch.object(uploads.time, "time", return_value=file["retain_until"] - 1):
+            uploads.claim()
+            self.assertEqual(uploads.download_part("player", rid, 0) + uploads.download_part("player", rid, 1), data)
+        with patch.object(uploads.time, "time", return_value=file["retain_until"] + 1):
+            uploads.claim()
+            self.assertIsNone(uploads.report("player", rid)["file"])
+            self.assertEqual(uploads.report("player", rid)["result"], result)
+            with self.assertRaises(uploads.Problem):
+                uploads.download_part("player", rid, 0)
 
     def test_concurrent_quota_and_week_rollover(self):
         def submit(i):

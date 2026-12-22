@@ -1,4 +1,4 @@
-"""Private player replay records and short-lived, bounded upload staging."""
+"""Private player replay reports and 30-day storage for completed files."""
 
 import contextlib
 import json
@@ -13,6 +13,7 @@ MAX_FILE = 64 * CHUNK
 MAX_STAGED = 256 * CHUNK
 LIMIT = 3
 WEEK = 7 * 86400
+FILE_RETENTION = 30 * 86400
 MAGIC = bytes.fromhex("7fe2a21c")
 METRICS = ("kills", "damage", "taken", "ratio", "alive", "assists", "revives", "placement")
 
@@ -48,10 +49,15 @@ def cleanup(q, now):
     q(
         "DELETE FROM personal_replay_parts WHERE replay IN (SELECT id FROM personal_replays WHERE "
         + cond
-        + ")",
+        + ") AND replay NOT IN (SELECT replay FROM personal_replay_files)",
         (now,),
     )
     q("UPDATE personal_replays SET status='expired',lease=NULL WHERE " + cond, (now,))
+    q(
+        "DELETE FROM personal_replay_parts WHERE replay IN (SELECT replay FROM personal_replay_files WHERE retain_until<=?)",
+        (now,),
+    )
+    q("DELETE FROM personal_replay_files WHERE retain_until<=?", (now,))
 
 
 def week_start(now):
@@ -94,18 +100,24 @@ def report(owner, rid):
         raise Problem("Replay not found.", 404) from None
     with transaction(False) as q:
         row = q(
-            "SELECT created,status,selected,result,until_ts FROM personal_replays WHERE id=? AND owner=?",
+            "SELECT created,status,selected,result,until_ts,retain_until,size FROM personal_replays "
+            "LEFT JOIN personal_replay_files ON replay=id WHERE id=? AND owner=?",
             (rid, owner),
         ).fetchone()
     if not row:
         raise Problem("Replay not found.", 404)
-    created, status, selected, result, end = row
+    created, status, selected, result, end, retain_until, size = row
     return {
         "id": rid,
         "created": created,
         "status": "expired" if status == "uploading" and end <= time.time() else status,
         "selected": json.loads(selected),
         "result": json.loads(result) if result else None,
+        "file": (
+            {"retain_until": retain_until, "parts": (size + CHUNK - 1) // CHUNK}
+            if retain_until and retain_until > time.time()
+            else None
+        ),
     }
 
 
@@ -118,9 +130,11 @@ def begin(owner, size, digest, selected):
     with transaction() as q:
         cleanup(q, now)
         old = q(
-            "SELECT id,status FROM personal_replays WHERE owner=? AND digest=?", (owner, digest)
+            "SELECT id,status,retain_until FROM personal_replays LEFT JOIN personal_replay_files ON replay=id "
+            "WHERE owner=? AND digest=?",
+            (owner, digest),
         ).fetchone()
-        if old and old[1] != "expired":
+        if old and (old[1] != "expired" or old[2] is not None):
             return {"id": old[0], "status": old[1]}
         if used(q, owner, now) >= LIMIT:
             raise Problem("All three replay slots for this week are in use.", 429)
@@ -165,9 +179,11 @@ def part(owner, rid, n, data):
         )
         total = (size + CHUNK - 1) // CHUNK
         if q("SELECT count(*) FROM personal_replay_parts WHERE replay=?", (rid,)).fetchone()[0] == total:
+            now = int(time.time())
+            q("INSERT INTO personal_replay_files VALUES(?,?)", (rid, now + FILE_RETENTION))
             q(
                 "UPDATE personal_replays SET status='queued',until_ts=? WHERE id=?",
-                (int(time.time()) + 86400, rid),
+                (now + 86400, rid),
             )
             return {"status": "queued"}
         return {"status": "uploading"}
@@ -203,6 +219,18 @@ def read_part(rid, lease, n):
         return bytes(row[0])
 
 
+def download_part(owner, rid, n):
+    with transaction(False) as q:
+        row = q(
+            "SELECT data FROM personal_replay_parts JOIN personal_replay_files USING(replay) "
+            "JOIN personal_replays ON id=replay WHERE owner=? AND id=? AND part=? AND retain_until>?",
+            (owner, rid, n, int(time.time())),
+        ).fetchone()
+    if not row:
+        raise Problem("Replay file unavailable.", 404)
+    return bytes(row[0])
+
+
 def finish(rid, lease, result):
     with transaction() as q:
         changed = q(
@@ -211,5 +239,9 @@ def finish(rid, lease, result):
         ).rowcount
         if not changed:
             raise Problem("Worker lease expired.", 409)
-        q("DELETE FROM personal_replay_parts WHERE replay=?", (rid,))
+        # In-flight uploads from earlier deployments have no retention record.
+        q(
+            "INSERT INTO personal_replay_files VALUES(?,?) ON CONFLICT(replay) DO NOTHING",
+            (rid, int(time.time()) + FILE_RETENTION),
+        )
     return {"ok": True}

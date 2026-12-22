@@ -785,14 +785,32 @@ button.inv-opt:hover{background:var(--sf);border-color:var(--ac)}button.inv-opt.
 .replay-stats { grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr)); gap:10px; margin-top:14px }
 .replay-stats .kpi { background:var(--sf2); padding:12px 14px; border-radius:13px }
 .replay-stats .v { margin:.35rem 0 0; font-size:clamp(1.15rem,1rem + .75vw,1.6rem) }
-.replay-players button { overflow-wrap:anywhere; max-width:100% }
-.replay-players .chip.on { border-color:var(--ac); background:var(--ac-soft); color:var(--tx) }
+.replay-art { --art:url("/maps/br-island3.jpg"); background-color:var(--sf) }
+.replay-art-reload { --art:url("/maps/raw-nitemare.jpg") }
+.replay-art::before { background-size:clamp(190px,49%,650px) auto; background-position:right 45% }
+.replay-art::after { background:linear-gradient(90deg,var(--sf) 35%,color-mix(in srgb,var(--sf) 62%,transparent) 76%,color-mix(in srgb,var(--sf) 34%,transparent)) }
 .replay-summary h2 { margin:4px 0 0 }
 .replay-id { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center }
 #replay-id { width:min(100%,34ch); padding-inline:8px; margin:0; font: .86rem monospace }
 .replay-details summary { cursor:pointer; font-weight:700 }
-.replay-history-row { display:flex; justify-content:space-between; gap:10px; align-items:center; padding:12px 0; border-top:1px solid var(--line); color:var(--tx) }
+.replay-history-row { display:flex; justify-content:space-between; gap:10px; align-items:center; padding:14px; margin-top:10px; border:1px solid var(--line); border-radius:12px; color:var(--tx) }
+.replay-history-row:hover { border-color:var(--ac); text-decoration:none }
 .replay-history-row small { display:block; color:var(--mut) }
+.replay-download { margin-top:12px }
+.replay-compare-scroll { overflow-x:auto }
+.replay-compare :is(th,td) { min-width:7.5rem; vertical-align:top }
+.replay-compare :is(th,td):first-child { position:sticky; left:0; z-index:1; background:var(--sf); white-space:normal; min-width:6rem }
+.replay-compare thead th:not(:first-child) { white-space:normal }
+.replay-compare :is(th,td):nth-child(2) { background:var(--ac-soft) }
+.replay-compare th .pill { margin-top:4px }
+.replay-player-name { display:block; font-size:.94rem; color:var(--tx); overflow-wrap:anywhere }
+.replay-compare td strong { font-variant-numeric:tabular-nums }
+.replay-meter { margin-top:6px; height:5px; border-radius:99px; background:var(--line2) }
+.replay-meter span { height:100%; display:block; border-radius:inherit; background:var(--ac) }
+.replay-compare td:not(:nth-child(2)) .replay-meter span { background:var(--mut) }
+.replay-damage { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; padding:14px; border:1px solid var(--line); border-radius:13px }
+.replay-damage strong { display:block; font-size:1.38rem; font-variant-numeric:tabular-nums }
+.replay-damage >div:nth-child(2) .replay-meter span { background:var(--bad) }
 #replay-file {
   display:block; max-width:34rem; min-height:0; padding:5px;
   background:var(--sf2); color:var(--tx2); font-size:.88rem; cursor:pointer;

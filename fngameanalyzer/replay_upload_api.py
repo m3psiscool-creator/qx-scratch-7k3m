@@ -1,11 +1,40 @@
 """Authenticated upload API and leased parser-worker endpoints."""
 
+import logging
+import os
+
+import requests
 from fastapi import APIRouter, Header, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from . import personal_replays as store
+
+log = logging.getLogger(__name__)
+DISPATCH_URL = (
+    "https://api.github.com/repos/m3psiscool-creator/qx-scratch-7k3m"
+    "/actions/workflows/personal-replays.yml/dispatches"
+)
+
+
+def dispatch_worker():
+    """The job is already durable. The scheduled worker can pick it up if dispatch fails."""
+    token = os.environ.get("REPLAY_DISPATCH_TOKEN", "").strip()
+    if not token:
+        return
+    try:
+        response = requests.post(
+            DISPATCH_URL,
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
+            json={"ref": "main"},
+            timeout=(2, 3),
+            allow_redirects=False,
+        )
+        if response.status_code not in (200, 204):
+            log.warning("Replay worker dispatch returned HTTP %s", response.status_code)
+    except requests.RequestException as exc:
+        log.warning("Replay worker dispatch failed (%s)", type(exc).__name__)
 
 
 class Upload(BaseModel):
@@ -53,7 +82,10 @@ def mount(app, admin_check):
             if len(data) + len(chunk) > store.CHUNK:
                 raise store.Problem("Upload part too large.", 413)
             data.extend(chunk)
-        return await run_in_threadpool(store.part, owner, rid, n, bytes(data))
+        result = await run_in_threadpool(store.part, owner, rid, n, bytes(data))
+        if result["status"] == "queued":
+            await run_in_threadpool(dispatch_worker)
+        return result
 
     @router.post("/api/admin/personal-replays/claim")
     def claim(x_admin_key: str = Header(default="")):

@@ -1,6 +1,11 @@
 name: Personal replay reports
 on:
   workflow_dispatch:
+    inputs:
+      check_fixture:
+        description: Verify the parser with a public replay
+        type: boolean
+        default: false
   schedule:
     - cron: '4,14,24,34,44,54 * * * *'
 permissions:
@@ -21,18 +26,18 @@ jobs:
         env:
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
         run: python worker/personal_queue.py claim
-      - if: steps.queue.outputs.pending == 'yes' || github.event_name == 'workflow_dispatch'
+      - if: steps.queue.outputs.pending == 'yes' || inputs.check_fixture
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - if: steps.queue.outputs.pending == 'yes' || github.event_name == 'workflow_dispatch'
+      - if: steps.queue.outputs.pending == 'yes' || inputs.check_fixture
         name: Build pinned replay reader
         run: |
           git clone https://github.com/Shiqan/FortniteReplayDecompressor parser
           git -C parser checkout 76f74c1
           dotnet publish worker/personal/Personal.csproj -c Release -o worker/personal/out
           docker pull mcr.microsoft.com/dotnet/runtime:10.0
-      - if: github.event_name == 'workflow_dispatch'
+      - if: inputs.check_fixture
         name: Verify a public replay fixture
         run: |
           docker run --rm --network=none --read-only --user=65534:65534 --cap-drop=ALL \

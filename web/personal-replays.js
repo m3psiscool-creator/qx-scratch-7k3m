@@ -32,7 +32,7 @@ function replayReport(item) {
   if (item.status !== "ready") {
     const messages = {
       uploading: "Select the same file to resume this upload.",
-      queued: "Queued for analysis. The worker checks about every 10 minutes. You can leave this page.",
+      queued: "Upload complete. Waiting for a replay worker. You can leave this page.",
       processing: "Reading match data. You can leave this page.",
       expired: "Upload expired. Select the file again to retry.",
       failed: result.error || "This replay did not contain readable player statistics."

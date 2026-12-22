@@ -782,8 +782,6 @@ button.inv-opt:hover{background:var(--sf);border-color:var(--ac)}button.inv-opt.
 .mp-arg{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
 .mp-ar{display:flex;align-items:center;gap:10px;background:var(--sf2);border-radius:12px;padding:9px 12px}.mp-ar span{flex:1;color:var(--tx2)}.mp-ar b{font-size:1.15rem;font-variant-numeric:tabular-nums}
 
-.replay-options { display:flex; flex-wrap:wrap; gap:.65rem 1.3rem; margin:1rem 0; padding:1rem; border:1px solid var(--line,#354152); border-radius:.6rem }
-.replay-options label { cursor:pointer }
 .replay-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:1rem }
 .replay-stats dt { font-size:.88rem; opacity:.8 }
 .replay-stats dd { margin:0; font-size:1.7rem; font-weight:700 }

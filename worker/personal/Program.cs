@@ -13,7 +13,7 @@ try
     if (stats == null && owner?.Kills == null && owner?.Placement == null)
         throw new InvalidDataException();
 
-    // Death/aircraft clocks use world seconds. Spectating time and the lobby
+    // Death and bus exit use world seconds. Spectating time and the lobby
     // countdown do not count. Suppress this measure in respawn playlists and
     // for players with a recorded reboot because the gaps are not known.
     double? alive = null;
@@ -34,18 +34,33 @@ try
     }
     var damage = stats?.DamageToPlayers;
     var taken = stats?.DamageTaken;
+    var accuracy = stats?.Accuracy;
     var team = owner?.TeamIndex == null ? Array.Empty<PlayerData>() :
         replay.PlayerData.Where(p => !p.IsBot && p.TeamIndex == owner.TeamIndex).Take(100).ToArray();
     var result = new {
-        schema = 1, match_id = game.GameSessionId, playlist = game.CurrentPlaylist,
+        schema = 2, match_id = game.GameSessionId, playlist = game.CurrentPlaylist,
         build = replay.Info.Changelist, recorded = replay.Info.Timestamp,
         recorder = owner?.EpicId, recording_ms = replay.Info.LengthInMs,
         team = team.Select(p => new { account = p.EpicId, team = p.TeamIndex, kills = p.Kills, placement = p.Placement }),
+        // This feature set is the input for DuoDNA.
         stats = new {
             kills = stats?.Eliminations ?? owner?.Kills, damage, taken,
             ratio = taken > 0 ? Math.Round((double)damage!.Value / taken.Value, 2) : (double?)null,
             alive, assists = stats?.Assists, revives = stats?.Revives,
             placement = owner?.Placement ?? (int?)replay.TeamStats?.Position
+        },
+        // Replay-report fields are saved outside the DuoDNA metrics.
+        report_stats = new {
+            accuracy = accuracy is >= 0 and <= 1 ? accuracy : null,
+            weapon_damage = stats?.WeaponDamage,
+            other_damage = stats?.OtherDamage,
+            structure_damage = stats?.DamageToStructures,
+            materials_gathered = stats?.MaterialsGathered,
+            materials_used = stats?.MaterialsUsed,
+            distance_m = stats?.TotalTraveled / 100.0,
+            team_kills = owner?.TeamKills,
+            reboots = owner?.RebootCounter,
+            players = replay.TeamStats?.TotalPlayers is > 0 ? (uint?)replay.TeamStats.TotalPlayers : null
         }
     };
     Console.Write(JsonSerializer.Serialize(result));

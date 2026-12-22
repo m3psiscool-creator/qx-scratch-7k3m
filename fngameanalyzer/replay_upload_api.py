@@ -11,7 +11,7 @@ from . import personal_replays as store
 class Upload(BaseModel):
     size: int
     digest: str = Field(max_length=64)
-    selected: list[str] = Field(max_length=8)
+    selected: list[str] = Field(default_factory=lambda: list(store.METRICS), max_length=len(store.METRICS))
 
 
 def mount(app, admin_check):
